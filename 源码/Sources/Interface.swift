@@ -348,6 +348,7 @@ struct FieldSurface: View {
 struct PermissionLine: View {
   @ObservedObject var d: Desk
   let access: Access
+  @LocalState private var micTip=false
   var symbol: String {
     switch access {
     case .microphone: return "mic"
@@ -365,7 +366,9 @@ struct PermissionLine: View {
       )
       .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 3) {
-        Text(access.title).font(.system(size: 13, weight: .medium))
+        HStack(spacing:5) {Text(access.title).font(.system(size:13,weight:.medium));if access == .microphone {
+          Button {micTip.toggle()} label:{Image(systemName:"info.circle").foregroundStyle(.secondary)}.buttonStyle(.plain).accessibilityLabel("减少背景噪声").help("减少背景噪声").popover(isPresented:$micTip){VStack(alignment:.leading,spacing:5){Text("减少背景噪声").font(.headline);Text("录音时，点按菜单栏的麦克风图标。如果有“麦克风模式”，可选择“语音突显”。").fixedSize(horizontal:false,vertical:true)}.padding(14).frame(width:240)}
+        }}
         Text(access.purpose).font(.caption).foregroundStyle(.secondary).fixedSize(
           horizontal: false, vertical: true)
       }

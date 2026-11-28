@@ -382,6 +382,24 @@ enum Transcript {
     guard !BuiltinVocabulary.identity(edit.left,edit.right) else { return false }
     return ReadingChoice(heard:edit.heard,word:edit.word,left:edit.left,right:edit.right).applying(to:masked) != nil
   }
+  // Scan the prepared personal trie once. A large imported list must not trigger one
+  // full-document search per word on every release of the dictation key.
+  static func replayProtected(in text:String,index:WordIndex) -> [Range<Int>] {
+    var ranges=replayProtected(in:text,terms:[])
+    if index.nodes.count>1 {
+      let chars=Array(text),keys=chars.map{String($0).lowercased()}
+      for i in chars.indices {
+        var node=0,j=i,last=i
+        while j<keys.count,let next=index.nodes[node].edges[keys[j]] {
+          node=next;j+=1;if index.nodes[node].value != nil {last=j}
+        };if last>i {ranges.append(i..<last)}
+      }
+    }
+    var merged=[Range<Int>]()
+    for r in ranges.sorted(by:{$0.lowerBound<$1.lowerBound}) {
+      if let last=merged.last,last.upperBound>=r.lowerBound {merged[merged.count-1]=last.lowerBound..<max(last.upperBound,r.upperBound)} else {merged.append(r)}
+    };return merged
+  }
   static func literaryReview(_ raw: String, index: WordIndex, vocabulary: BuiltinVocabulary,
     previous: String, short: Bool, probeTail: Bool) -> ClassicalCorpus.Assessment {
     guard let corpus = vocabulary.classics else { return .init() }

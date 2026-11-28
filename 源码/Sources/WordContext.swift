@@ -1,23 +1,6 @@
 import Foundation
 import NaturalLanguage
 
-struct ReadingChoice: Hashable, Identifiable, Codable {
-  let heard: String, word: String
-  var left:String = "", right:String = ""
-  var id: Self { self }
-  func range(in text: String) -> Range<String.Index>? {
-    guard !heard.isEmpty, heard != word else { return nil }; var matches=[Range<String.Index>](), pos=text.startIndex
-    while pos<text.endIndex, let r=text[pos...].range(of:heard) {
-      if (left.isEmpty || text[..<r.lowerBound].hasSuffix(left)) && (right.isEmpty || text[r.upperBound...].hasPrefix(right)) { matches.append(r); if matches.count>1 { return nil } }; pos=r.upperBound
-    }
-    return matches.first
-  }
-  func applying(to text:String) -> String? {
-    range(in:text).map {text.replacingCharacters(in:$0,with:word)}
-  }
-
-}
-
 // A token is evidence for keeping the decoder's spelling, not a dictionary verdict.
 // Build the boundary map only when a candidate would actually change some Han characters.
 struct SourceLexemes {
@@ -241,7 +224,8 @@ struct WordContext {
 // Keep a handful of local word cues per distinct, manually edited take. A legacy
 // confirmation count cannot establish whether two edits came from different recordings.
 struct MemoryScope: Codable, Equatable {
-  struct Observation: Codable, Equatable { let record: UUID, topics: [String], anchors: [String] }
+  struct Observation: Codable, Equatable { let record: UUID, topics: [String], anchors: [String]; var day:Int?=nil }
+  static var today:Int {Int(Date().timeIntervalSince1970/86400)}
   var topics: [String], anchors: [String], observations: [Observation]? = nil
   static let minimumTakes = 2
   static let weak: Set<String> = [
@@ -276,8 +260,8 @@ struct MemoryScope: Codable, Equatable {
       !cues.isDisjoint(with: anchors) && (topics.isEmpty || areas.isEmpty || !areas.isDisjoint(with: topics))
     }
     let hits = (observations ?? []).filter { matches($0.topics, $0.anchors) }
-    let count = Set(hits.map(\.record)).count
-    return (count, count > 0 || standalone || (observations == nil && matches(topics, anchors)))
+    let count = Set(hits.filter{$0.day.map{Self.today-$0<=180} ?? true}.map(\.record)).count
+    return (count, !hits.isEmpty || standalone || (observations == nil && matches(topics, anchors)))
   }
   var label: String {
     let tags = topics.isEmpty ? Array(anchors.prefix(3)) : topics

@@ -53,6 +53,7 @@ final class BuiltinVocabulary {
   private var nodes = [Node()], geoForms = Set<String>(), nearPlaces: [String: Set<String>] = [:]
   let graph: WordContext, enabled: Set<String>
   private let spellings: Set<String>
+  func knowsSpelling(_ word:String)->Bool { spellings.contains(word) }
   let classics: ClassicalCorpus?
   let soundshelf:SoundShelf
   static let plain = BuiltinVocabulary([],graph:WordContext(topics:[],senses:[]),readings:[:])

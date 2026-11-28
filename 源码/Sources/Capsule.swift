@@ -113,6 +113,12 @@ struct ReviewRuns {
     }
     append(a.count,b.count); return result
   }
+  static func excerpt(_ old:String,_ new:String)->AttributedString {
+    let runs=transcriptDiff(old,new), n=14
+    return styled(runs.enumerated().map{i,p in
+      guard p.type==0,p.s.count>n*2 else{return p};let head=i>0 ? String(p.s.prefix(n)):"",tail=i+1<runs.count ? String(p.s.suffix(n)):""
+      return Piece(s:head+" … "+tail,type:0)})
+  }
   static func styled(_ a: String, _ b: String, tail: Bool = true) -> AttributedString {
     styled(diff(a, b, tail: tail))
   }
@@ -268,6 +274,9 @@ struct CapsuleView: View {
       }.frame(minHeight: CapsuleMetrics.header)
       if !preview, desk.phase == .result, let id=desk.lastID {
         PanelWords(d:desk,id:id,original:desk.showEdits ? desk.raw : nil)
+        if desk.panelOffers || (desk.canUndoReading && !desk.panelEditing) {
+          ReadingPicker(text:desk.reviewText,choices:desk.readingChoices,choose:desk.chooseReading,undo:desk.canUndoReading ? desk.undoReading:nil,compact:true,maxRows:2).disabled(desk.confirming)
+        }
       } else if hasWords {
         let words = stable + tail
         PassageEditor(id:desk.capsuleTextID, value:words, label:"听写正文", size:p.typeSize,
@@ -366,7 +375,7 @@ private struct CapsuleReplayView: View {
     guard case .done=r.stage else {return []};let text=desk.reviewText
     return desk.readingChoices.filter{$0.range(in:text) != nil}
   }
-  static func choicesHeight(_ n:Int) -> CGFloat { CGFloat(min(3,n)) * 30 }
+  static func choicesHeight(_ n:Int) -> CGFloat { 24 + CGFloat(min(3,n)) * 30 }
   var body: some View {
     let choices=Self.choices(desk,review)
     HStack(spacing:6) {
@@ -392,20 +401,9 @@ private struct CapsuleReplayView: View {
     }
     PanelWords(d:desk,id:review.recordID,original:desk.options.appearance.review && !working ? review.original : nil,available:!working)
     if !choices.isEmpty && !desk.panelEditing {
-      ScrollView(.vertical) {
-        VStack(alignment:.leading,spacing:0) {
-          ForEach(choices) { c in
-            Button { desk.chooseReading(c) } label: {
-              HStack(spacing:7) {
-                Text(c.heard).foregroundStyle(.secondary); Image(systemName:"arrow.right").font(.caption2).foregroundStyle(.secondary)
-                Text(c.word).fontWeight(.semibold).foregroundStyle(Color.inkMint)
-              }.lineLimit(1).truncationMode(.middle).font(.system(size:12)).padding(.horizontal,10)
-                .frame(height:26).background(Color.inkMint.opacity(0.10),in:Capsule()).contentShape(Capsule())
-            }.buttonStyle(.plain).keyCue().frame(height:30)
-              .accessibilityLabel("把“\(c.heard)”替换为“\(c.word)”").help(c.left+c.heard+c.right+" → "+c.word)
-          }
-        }.frame(maxWidth:.infinity,alignment:.leading)
-      }.frame(height:Self.choicesHeight(choices.count)).accessibilityLabel("可选写法")
+      ReadingPicker(text:desk.reviewText,choices:choices,choose:desk.chooseReading,undo:nil,compact:true)
+        .disabled(desk.confirming)
+
     }
   }
   private static func isFailure(_ r:Rehearing)->Bool { if case .unavailable=r.stage{return true};return false }
@@ -519,7 +517,7 @@ final class CapsuleController {
     panel.canHide = false
     panel.level = .statusBar
     panel.collectionBehavior = [
-      .canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle,
+      .canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary, .stationary, .ignoresCycle,
     ]
     panel.isMovableByWindowBackground = false
     panel.isReleasedWhenClosed = false
@@ -531,12 +529,12 @@ final class CapsuleController {
     panel.moveByHand = { [weak self] o,p in self?.dragged(o,pointer:p) }
     for (center,name) in [(NotificationCenter.default,NSApplication.didChangeScreenParametersNotification),(NSWorkspace.shared.notificationCenter,NSWorkspace.activeSpaceDidChangeNotification)] {
       let token=center.addObserver(forName:name,object:nil,queue:.main) { [weak self] _ in
-        self?.space.invalidate();self?.sync()
-        DispatchQueue.main.asyncAfter(deadline:.now()+0.55) { [weak self] in self?.space.invalidate();self?.sync() }
+        self?.space.invalidate();self?.sync(raise:true)
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.55) { [weak self] in self?.space.invalidate();self?.sync(raise:true) }
       }; observers.append((center,token))
     }
   }
-  func sync() {
+  func sync(raise:Bool=false) {
     if panel.acceptsEditor && !desk.panelEditing && panel.isKeyWindow {
       // Ordering out releases the nonactivating panel’s keyboard claim without activating a different app.
       panel.makeFirstResponder(nil); panel.orderOut(nil)
@@ -593,6 +591,9 @@ final class CapsuleController {
       let count=CapsuleReplayView.choices(desk,replay).count
       if count>0 {height+=CapsuleMetrics.gap+CapsuleReplayView.choicesHeight(count)}
     }
+    if replay==nil,desk.phase == .result,!desk.panelEditing,(desk.panelOffers || desk.canUndoReading) {
+      height += CapsuleMetrics.gap+24+CGFloat(min(2,desk.readingChoices.count))*30
+    }
     let size = NSSize(width:width,height:min(height,max(1,area.height-16)))
     let placement=desk.options.appearance.position, key=PanelSpace.key(chosen,placement)
     let point=dragAnchor.flatMap { $0.key == key ? $0.value : nil } ?? desk.options.appearance.anchors[key]
@@ -605,8 +606,8 @@ final class CapsuleController {
     }
     if !was {
       panel.alphaValue = motion ? 0 : 1
-      panel.orderFrontRegardless()
     }
+    if !was || raise { panel.orderFrontRegardless() }
     if panel.alphaValue < 1 {
       NSAnimationContext.runAnimationGroup { ctx in
         ctx.duration = motion ? 0.15 : 0

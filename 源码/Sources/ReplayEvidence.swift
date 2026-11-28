@@ -55,15 +55,69 @@ enum ReplayEvidence {
   }
   private static let meaning=Set("不没未勿无非莫别否零〇一二两三四五六七八九十百千万亿半")
   private static let sensitive=meaning.union("点负克吨升米秒元伏瓦赫兹毫微纳厘千兆吉摄氏度寸斤磅美元角分")
+  static func safeSpellingChange(_ a:String,_ b:String)->Bool {
+    guard !a.isEmpty,a.count==b.count else {return false}
+    return zip(a,b).allSatisfy{x,y in SoundShelf.han(x) && SoundShelf.han(y) && (x==y || !sensitive.contains(x) && !sensitive.contains(y))}
+  }
   private static func touches(_ x:Range<Int>,_ y:Range<Int>) -> Bool {
     x.overlaps(y) || x==y || (x.isEmpty && y.lowerBound<x.lowerBound && x.lowerBound<y.upperBound) || (y.isEmpty && x.lowerBound<y.lowerBound && y.lowerBound<x.upperBound)
   }
   private static func comparable(_ a:String,_ b:String) -> Bool {
     let aa=Array(a),bb=Array(b);return !aa.isEmpty && aa.count==bb.count && zip(aa,bb).allSatisfy{x,y in x==y || (SoundShelf.han(x) && SoundShelf.han(y) && SoundShelf.sound(x).compare(SoundShelf.sound(y),options:.diacriticInsensitive) == .orderedSame)}
   }
+  // Two frame alignments may agree at several separate words even when they differ
+  // elsewhere. Require two aligned neighbours and the exact proposed spelling in both
+  // hearings. Never turn a dictionary hit or a suggested personal preference into a vote.
+  static func confirmedChoices(_ base:Result, votes:[String], index:Transcript.WordIndex, bias:WordBias) -> Result {
+    guard votes.count==2,!base.choices.isEmpty else {return base}
+    let line=Line(base.text), reads=votes.map(Line.init)
+    guard !line.keys.isEmpty,reads.allSatisfy({!$0.keys.isEmpty}) else {return base}
+    let maps=reads.map{align(line,$0)}, keys=Dictionary(uniqueKeysWithValues:line.positions.enumerated().map{($0.element,$0.offset)})
+    let locked=Transcript.replayProtected(in:base.text,index:index)
+    var confirmed=[(ReadingChoice,Range<Int>)]()
+    for c in base.choices {
+      guard safeSpellingChange(c.heard,c.word),let range=c.range(in:base.text) else {continue}
+      let s=c.at ?? base.text.distance(from:base.text.startIndex,to:range.lowerBound), r=s..<s+c.heard.count
+      guard let lo=keys[s],let hi=keys[r.upperBound-1].map({$0+1}), !locked.contains(where:{$0.overlaps(r)}),
+            !bias.discouragesChange(c.word,left:line.chars[..<s],right:line.chars[r.upperBound...]),
+            !BuiltinVocabulary.identity(String(line.chars[..<s].suffix(42)),String(line.chars[r.upperBound...].prefix(24))),
+            !ClassicalCorpus.verbatim(String(line.chars[..<s].suffix(42))) else {continue}
+      // Keep the former full-phrase, two-hearing confirmation for non-homophones;
+      // relaxing agreement outside a span is reserved for sound-alike spellings.
+      let whole=Array(line.keys[..<lo])+Array(c.word)+Array(line.keys[hi...])
+      guard comparable(c.heard,c.word) || reads.allSatisfy({$0.keys==whole}) else {continue}
+      let agrees=reads.indices.allSatisfy { k in
+        let other=reads[k],map=maps[k];guard let i=map.off[lo],let j=map.off[hi],j-i==hi-lo,
+          other.keys[i..<j].elementsEqual(c.word) else {return false}
+        func neighbour(_ a:Int,_ b:Int)->Bool {
+          if !line.keys.indices.contains(a) {return !other.keys.indices.contains(b)}
+          return other.keys.indices.contains(b) && (line.keys[a]==other.keys[b] || comparable(String(line.keys[a]),String(other.keys[b])))
+        };return neighbour(lo-1,i-1) && neighbour(hi,j)
+      }
+      if agrees {confirmed.append((c,r))}
+    }
+    // Nested candidates that both describe the same audio are not two edits.
+    var occupied=[Range<Int>](), picked=[ReadingChoice]()
+    for (c,r) in confirmed.sorted(by:{$0.1.count>$1.1.count}) where !occupied.contains(where:{$0.overlaps(r)}) {occupied.append(r);picked.append(c)}
+    guard let e=ReadingEdits.apply(picked,in:base.text,pool:base.choices) else {return base};return .init(text:e.text,choices:e.remaining)
+  }
   static func singleHearing(original:String,heard:String,terms:[Term],blocked:[String])->Result {
     if original.isEmpty { return Result(text:heard,choices:[]) }
     return reconcile(original:original,full:original,raw:"",witness:heard,offered:[],terms:terms,blocked:blocked)
+  }
+  // A contextual correction to a saved draft still needs the same syllables at the
+  // same place in the unprompted audio. Do not overwrite a user's unrelated edits.
+  static func witness(for text:String,heard:String,sounds:ClassicalCorpus) -> (Range<Int>,String)->Bool {
+    let base=Line(text),other=Line(heard),map=align(base,other)
+    let keys=Dictionary(uniqueKeysWithValues:base.positions.enumerated().map{($0.element,$0.offset)})
+    return {r,word in
+      guard let lo=keys[r.lowerBound],let hi=keys[r.upperBound-1].map({$0+1}),let i=map.off[lo],let j=map.off[hi],
+            j-i==word.count, hi-lo==word.count else {return false}
+      for (a,b) in zip(word,other.keys[i..<j]) where a != b {let s=sounds.syllable(a);if s==0 || s != sounds.syllable(b) {return false}}
+      // An entire aligned run or at least one aligned neighbour, not a coincidental word.
+      return (lo==0 && i==0 || lo>0 && i>0 && base.keys[lo-1]==other.keys[i-1]) &&
+        (hi==base.keys.count && j==other.keys.count || hi<base.keys.count && j<other.keys.count && base.keys[hi]==other.keys[j])
+    }
   }
   static func reconcile(original:String,full:String,raw:String,witness:String,offered:[ReadingChoice],terms:[Term],blocked:[String],vocabulary:BuiltinVocabulary?=nil) -> Result {
     guard !original.isEmpty else {return .init(text:full,choices:offered)}
@@ -131,9 +185,10 @@ enum ReplayEvidence {
     for (r,word) in applied where r.lowerBound>=end {output+=base.chars[end..<r.lowerBound];output+=word;end=r.upperBound;done.append((r,word))};output+=base.chars[end...];let text=String(output)
     var choices=[ReadingChoice]()
     func offer(_ c:ReadingChoice) {
-      guard choices.count<12,!shield.discourages(c.word),!choices.contains(c),let at=c.range(in:text) else {return}
+      guard choices.count<16,!shield.discourages(c.word),let at=c.range(in:text) else {return}
       let i=text.distance(from:text.startIndex,to:at.lowerBound), range=i..<(i+c.heard.count)
-      if protectedOutput.contains(where:{touches(range,$0)}) || shield.discouragesChange(c.word,left:output[..<range.lowerBound],right:output[range.upperBound...]) {return};choices.append(c)
+      if protectedOutput.contains(where:{touches(range,$0)}) || shield.discouragesChange(c.word,left:output[..<range.lowerBound],right:output[range.upperBound...]) {return}
+      if let located=c.anchored(in:text,at:i), !choices.contains(located) {choices.append(located)}
     }
     // Translate source protection into output coordinates before filtering both old and new candidates.
     var protectedOutput=[Range<Int>]()
@@ -153,15 +208,15 @@ enum ReplayEvidence {
         let n=sample[whereHeard].filter{$0.isLetter || $0.isNumber}.count, map=align(line,Line(text))
         guard n>0,let lo=map.off[span],let hi=map.off[span+n],hi>lo,abs(hi-lo-n)<=2 else{continue}
         let location=Line(text).surface(lo..<hi), heard=String(output[location]);guard heard.allSatisfy(SoundShelf.han), c.word.allSatisfy(SoundShelf.han) else{continue}
-        let edited=ReadingChoice(heard:heard,word:c.word,left:String(output[..<location.lowerBound].suffix(5)),right:String(output[location.upperBound...].prefix(5)));offer(edited);break
+        let edited=ReadingChoice(heard:heard,word:c.word,at:location.lowerBound);offer(edited);break
       }
     }
-    for (r,word) in proposals where choices.count<12 {
+    for (r,word) in proposals where choices.count<16 {
       if done.contains(where:{touches($0.0,r)}) {continue};let offset=done.filter{$0.0.upperBound<=r.lowerBound}.reduce(0){$0+$1.1.count-$1.0.count}
       var lo=r.lowerBound+offset,hi=r.upperBound+offset,replacement=word
       guard lo>=0,hi<=output.count,hi>=lo else{continue}
       if lo==hi || replacement.isEmpty {if lo>0 {lo-=1;replacement=String(output[lo])+replacement} else if hi<output.count {replacement.append(output[hi]);hi+=1}else{continue}}
-      offer(.init(heard:String(output[lo..<hi]),word:replacement,left:String(output[..<lo].suffix(5)),right:String(output[hi...].prefix(5))))
+      offer(.init(heard:String(output[lo..<hi]),word:replacement,at:lo))
     }
     return .init(text:text,choices:choices)
   }

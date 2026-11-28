@@ -9,8 +9,9 @@ final class ResponderPaste {
   enum Binding { case ready(ResponderPaste), protected, unavailable }
   private struct Anchor {
     let window: AXUIElement, focus: AXUIElement, caret: CFRange?
+    var privateSurface = false
     func matches(_ other: Self) -> Bool {
-      guard CFEqual(window, other.window), CFEqual(focus, other.focus) else { return false }
+      guard privateSurface == other.privateSurface, CFEqual(window, other.window), CFEqual(focus, other.focus) else { return false }
       guard let caret else { return other.caret.map { $0.length == 0 } ?? true }
       return other.caret.map { $0.location == caret.location && $0.length == caret.length } == true
     }
@@ -38,6 +39,10 @@ final class ResponderPaste {
   private static let nonEditors: Set<String> = [kAXListRole, kAXTableRole, kAXOutlineRole, kAXStaticTextRole,
     kAXImageRole, kAXWindowRole, kAXApplicationRole]
   private static let containerRoles: Set<String> = [kAXApplicationRole, kAXWindowRole, kAXGroupRole, kAXScrollAreaRole, "AXWebArea"]
+  static func allowsPrivateSurface(role:String, privateComposer:Bool, hasPress:Bool?) -> Bool {
+    guard privateComposer else {return false}
+    return role==kAXWindowRole || ([kAXGroupRole,kAXScrollAreaRole].contains(role) && hasPress==false)
+  }
   private static func attribute(_ node: AXUIElement, _ name: String) -> CFTypeRef? {
     var value: CFTypeRef?
     guard AXUIElementCopyAttributeValue(node, name as CFString, &value) == .success else { return nil }
@@ -60,7 +65,10 @@ final class ResponderPaste {
   }
   // A custom surface can report AXButton or AXGroup while acting as a text editor.
   // A missing press action or a familiar app name is not evidence of editability.
-  private static func bind(_ focus: AXUIElement, role: String, window: AXUIElement) -> Snapshot {
+  private static func bind(_ focus: AXUIElement, role: String, window: AXUIElement, privateComposer: Bool) -> Snapshot {
+    // A window-only client routes Paste to its own first responder. Never widen this
+    // to arbitrary windows, identifiable controls, modal sheets or secure input.
+    if allowsPrivateSurface(role:role,privateComposer:privateComposer,hasPress:nil) { return .ready(Anchor(window: window, focus: focus, caret: nil, privateSurface: true)) }
     guard !nonEditors.contains(role) else { return .unavailable }
     let attributes = [kAXSelectedTextRangeAttribute, kAXIsEditableAttribute, "AXEditable"] as CFArray
     var reply: CFArray?
@@ -80,7 +88,14 @@ final class ResponderPaste {
     if !textRoles.contains(role) && !flags.contains(true) {
       var writable = DarwinBoolean(false)
       let replacesText = AXUIElementIsAttributeSettable(focus, kAXSelectedTextAttribute as CFString, &writable) == .success && writable.boolValue
-      guard replacesText || caret != nil else { return .unavailable }
+      if !replacesText && caret == nil {
+        guard privateComposer, [kAXGroupRole,kAXScrollAreaRole].contains(role) else { return .unavailable }
+        var actions: CFArray?
+        let result = AXUIElementCopyActionNames(focus, &actions)
+        let press:Bool? = result == .actionUnsupported || result == .notImplemented ? false : result == .success ? (actions as? [String])?.contains(kAXPressAction) : nil
+        guard allowsPrivateSurface(role:role,privateComposer:privateComposer,hasPress:press) else {return .unavailable}
+        return .ready(Anchor(window: window, focus: focus, caret: nil, privateSurface: true))
+      }
       if role == kAXButtonRole && !replacesText {
         var actions: CFArray?
         guard AXUIElementCopyActionNames(focus, &actions) == .success, let names = actions as? [String],
@@ -89,22 +104,44 @@ final class ResponderPaste {
     }
     return .ready(Anchor(window: window, focus: focus, caret: caret))
   }
-  private static func snapshot(_ app: AXUIElement, _ pid: pid_t) -> Snapshot {
+  private static func activeWindow(_ app:AXUIElement,privateComposer:Bool)->AXUIElement? {
+    var v:CFTypeRef?
+    let result=AXUIElementCopyAttributeValue(app,kAXFocusedWindowAttribute as CFString,&v)
+    if result == .success, let v,CFGetTypeID(v)==AXUIElementGetTypeID() {return (v as! AXUIElement)}
+    // Some clients expose only their main window. Do not choose between two windows,
+    // or substitute the main window when the original focus query merely timed out.
+    var count=0
+    guard privateComposer,[.noValue,.attributeUnsupported,.notImplemented].contains(result),
+      AXUIElementGetAttributeValueCount(app,kAXWindowsAttribute as CFString,&count) == .success,count==1,
+      let main=element(app,kAXMainWindowAttribute),
+      let minimized=attribute(main,kAXMinimizedAttribute) as? NSNumber,!minimized.boolValue else {return nil}
+    return main
+  }
+  private static func snapshot(_ app: AXUIElement, _ pid: pid_t, privateComposer: Bool) -> Snapshot {
     guard !IsSecureEventInputEnabled() else { return .protected }
     guard pid > 0, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-          let window = element(app, kAXFocusedWindowAttribute) else { return .unavailable }
+          let window = activeWindow(app,privateComposer:privateComposer) else { return .unavailable }
     // The app can report its canvas as a window while the system reports the actual
     // focused control. Prefer specific focus, including password fields and buttons.
-    let choices = [element(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute),
-                   element(app, kAXFocusedUIElementAttribute), element(window, kAXFocusedUIElementAttribute)]
-      .compactMap { $0 }.filter { var owner: pid_t = 0; return AXUIElementGetPid($0, &owner) == .success && owner == pid }
+    var choices = [AXUIElement](), missingOnly = true
+    for node in [AXUIElementCreateSystemWide(), app, window] {
+      var value: CFTypeRef?
+      let reply = AXUIElementCopyAttributeValue(node,kAXFocusedUIElementAttribute as CFString,&value)
+      if [.noValue,.attributeUnsupported,.notImplemented].contains(reply) { continue }
+      guard reply == .success, let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { missingOnly=false;continue }
+      let e=value as! AXUIElement; var owner:pid_t=0
+      guard AXUIElementGetPid(e,&owner) == .success, owner==pid else { missingOnly=false;continue }
+      if !choices.contains(where:{CFEqual($0,e)}) {choices.append(e)}
+    }
     let resolved = choices.map(focusedDescendant)
-    let specific = resolved.first { item in
+    let specifics = resolved.filter { item in
       var v: CFTypeRef?
       return AXUIElementCopyAttributeValue(item, kAXRoleAttribute as CFString, &v) == .success
         && (v as? String).map { !containerRoles.contains($0) } == true
     }
-    guard let focus = specific ?? resolved.first(where: { !CFEqual($0, app) }) else { return .unavailable }
+    if let first=specifics.first, specifics.contains(where:{!CFEqual($0,first)}) {return .unavailable}
+    let opaque = privateComposer && missingOnly
+    let focus = specifics.first ?? resolved.first(where: { !CFEqual($0,app) && !CFEqual($0,window) }) ?? window
     var node = focus, focusRole = "", eligible = true
     for depth in 0..<40 {
       var reply: CFArray?
@@ -120,17 +157,17 @@ final class ResponderPaste {
       if CFEqual(node, window) {
         guard eligible, role == kAXWindowRole, subrole == kAXStandardWindowSubrole || subrole.isEmpty,
               NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return .unavailable }
-        return bind(focus, role: focusRole, window: window)
+        return bind(focus, role: focusRole, window: window, privateComposer: opaque)
       }
       guard role != kAXWindowRole, CFGetTypeID(v[7]) == AXUIElementGetTypeID() else { return .unavailable }
       node = v[7] as! AXUIElement
     }
     return .unavailable
   }
-  static func capture(pid: pid_t) -> Binding {
+  static func capture(pid: pid_t, privateComposer: Bool) -> Binding {
     guard pid > 0, Access.insertText.granted else { return .unavailable }
     let app = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(app, 0.18)
-    switch snapshot(app, pid) {
+    switch snapshot(app, pid, privateComposer: privateComposer) {
     case .ready(let anchor): return .ready(ResponderPaste(pid, app, anchor))
     case .protected: return .protected
     case .unavailable: return .unavailable
@@ -142,7 +179,7 @@ final class ResponderPaste {
     if AXObserverCreate(owner, { _, _, _, context in
       guard let context else { return }
       let selfRef = Unmanaged<ResponderPaste>.fromOpaque(context).takeUnretainedValue()
-      if selfRef.check() != nil { selfRef.moved = true }
+      if selfRef.initial.privateSurface || selfRef.check() != nil { selfRef.moved = true }
     }, &o) == .success, let o {
       observer = o
       for event in [kAXFocusedWindowChangedNotification, kAXFocusedUIElementChangedNotification] {
@@ -154,7 +191,7 @@ final class ResponderPaste {
   deinit { if let observer { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes) } }
   private func check() -> InsertOutcome? {
     guard !moved else { return .moved }
-    switch Self.snapshot(app, owner) {
+    switch Self.snapshot(app, owner, privateComposer: initial.privateSurface) {
     case .protected: return .secure
     case .ready(let now) where initial.matches(now): return nil
     default: return .moved
@@ -172,11 +209,11 @@ struct PasteShortcut {
   let down: CGEvent, up: CGEvent
   init?() {
     // Command shortcuts follow the active command layout, not necessarily a US keyboard.
-    guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
-          let data = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData),
-          let bytes = CFDataGetBytePtr(Unmanaged<CFData>.fromOpaque(data).takeUnretainedValue()) else { return nil }
-    let layout = UnsafeRawPointer(bytes).assumingMemoryBound(to: UCKeyboardLayout.self)
-    let key = withExtendedLifetime(source) { () -> CGKeyCode? in
+    func pasteKey(_ source:TISInputSource?) -> CGKeyCode? {
+      guard let source,let data=TISGetInputSourceProperty(source,kTISPropertyUnicodeKeyLayoutData),
+        let bytes=CFDataGetBytePtr(Unmanaged<CFData>.fromOpaque(data).takeUnretainedValue()) else {return nil}
+      defer {withExtendedLifetime(source){}}
+      let layout=UnsafeRawPointer(bytes).assumingMemoryBound(to:UCKeyboardLayout.self)
       let type = UInt32(LMGetKbdType())
       func isV(_ code: UInt16) -> Bool {
         var dead: UInt32 = 0, length = 0, chars = [UniChar](repeating: 0, count: 4)
@@ -187,7 +224,8 @@ struct PasteShortcut {
       let ansi = UInt16(kVK_ANSI_V)
       return isV(ansi) ? ansi : (UInt16(0)..<UInt16(128)).first(where: isV)
     }
-    guard let key, let events = CGEventSource(stateID: .combinedSessionState),
+    guard let key=pasteKey(TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue()) ?? pasteKey(TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue()),
+          let events = CGEventSource(stateID: .combinedSessionState),
           let d = CGEvent(keyboardEventSource: events, virtualKey: key, keyDown: true),
           let u = CGEvent(keyboardEventSource: events, virtualKey: key, keyDown: false) else { return nil }
     down = d; up = u; down.flags = .maskCommand; up.flags = .maskCommand

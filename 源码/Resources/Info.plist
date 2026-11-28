@@ -24,12 +24,13 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>25</string>
+	<string>26</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>PhraseFlowReleaseNotes</key>
-	<string>松开右 ⌘ 后，文字直接进入开始听写时的输入框；聊天内容不会自动发送。
-	长段听写只显示两行，可上翻阅读；分段优先依据语意。</string>
+	<string>在聊天窗口听写时保留原窗口焦点，不按发送键。
+	定稿时核对上下文和个人词库。改过、选过的词会记住；可在悬浮窗连续点选或多选写法，支持撤销。
+	长文的正文与删改对照分别滚动。悬浮窗适配其他应用的全屏空间。</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>

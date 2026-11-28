@@ -87,7 +87,7 @@ struct Record: Identifiable, Codable, Equatable {
   var conversation: UUID? = nil
   var choices: [ReadingChoice]? = nil
   mutating func keepChoices(_ pool: [ReadingChoice]) {
-    let remaining = text.map { s in pool.prefix(8).filter { $0.applying(to:s) != nil } } ?? []
+    let remaining = text.map { s in Array(pool.lazy.filter { $0.range(in:s) != nil }.prefix(16)) } ?? []
     choices = remaining.isEmpty ? nil : remaining
   }
 }

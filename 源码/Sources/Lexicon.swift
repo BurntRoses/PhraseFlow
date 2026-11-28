@@ -87,12 +87,21 @@ enum PersonalCorrection {
     }
     let lhs = clauses(Transcript.proseForLearning(before))
     let rhs = clauses(Transcript.proseForLearning(after))
-    guard lhs.count == rhs.count else { return [] }
+    func isolated(_ a:String,_ b:String)->[(String,String)] {
+      // Express each disjoint replacement against the same corrected clause. A comma
+      // change or a second name must not turn two word edits into one sentence-long rule.
+      let runs=ReviewRuns.transcriptDiff(a,b), chars=Array(b);var pos=0,i=0,changes=[(Range<Int>,String)]()
+      while i<runs.count {if runs[i].type==0 {pos+=runs[i].s.count;i+=1;continue};let start=pos;var old=""
+        while i<runs.count && runs[i].type != 0 {if runs[i].type<0 {old+=runs[i].s}else{pos+=runs[i].s.count};i+=1}
+        if !old.isEmpty,pos>start,old.count<=30,pos-start<=30 {changes.append((start..<pos,old))}}
+      return changes.prefix(12).map{r,old in let lo=max(0,r.lowerBound-48),hi=min(chars.count,r.upperBound+48);return (String(chars[lo..<r.lowerBound])+old+String(chars[r.upperBound..<hi]),String(chars[lo..<hi]))}
+    }
+    let clausesToCheck=lhs.count==rhs.count ? zip(lhs,rhs).filter{$0 != $1}.flatMap{isolated($0.0,$0.1)}:isolated(before,after)
     var seen = Set<CorrectionKey>()
     var spellings = [String: String]()
     var conflicts = Set<String>()
     var pairs = [Term]()
-    for (a, b) in zip(lhs, rhs) where a != b {
+    for (a, b) in clausesToCheck where a != b {
       guard var pair = candidate(from: a, to: b), BuiltinVocabulary.shared.permitsLearnedPair(pair), let ar = a.range(of: pair.spoken),
         let br = b.range(of: pair.spelling)
       else { continue }
@@ -111,7 +120,7 @@ enum PersonalCorrection {
       }
       guard let hit = b.range(of: pair.spelling) else { continue }
       let left = String(b[..<hit.lowerBound]), right = String(b[hit.upperBound...])
-      guard !BuiltinVocabulary.identity(left,right), !ClassicalCorpus.verbatim(left) else { continue }
+      guard (!BuiltinVocabulary.identity(left,right) || NameBoundary.plausible(pair.spelling) && !NameBoundary.spellingInstruction(left,right)), !ClassicalCorpus.verbatim(left) else { continue }
       pair.scope = MemoryScope.make(left:left, right:right, graph:graph)
       let word = pair.spoken.lowercased()
       if let prior = spellings[word], prior != pair.spelling { conflicts.insert(word) }
@@ -166,11 +175,14 @@ enum PersonalCorrection {
       let i = out.firstIndex { $0.correctionKey == t.correctionKey }
       var votes = i.flatMap { out[$0].scope?.observations } ?? []
       votes.removeAll { $0.record == record }
-      votes.append(.init(record:record, topics:scope.topics, anchors:scope.anchors))
+      votes.append(.init(record:record, topics:scope.topics, anchors:scope.anchors,day:MemoryScope.today))
       scope.observations = Array(votes.suffix(12)); t.scope = scope
-      if let i { t.id = out[i].id; out[i] = t } else { out.append(t) }
+      if let i {t.id=out.remove(at:i).id};out.append(t)
     }
-    return out
+    if out.count>600 {
+      func priority(_ t:Term)->Int {let votes=t.scope?.observations ?? [];let age=max(0,MemoryScope.today-(votes.compactMap(\.day).max() ?? MemoryScope.today-181));return min(12,votes.count)*3-min(365,age)/3}
+      let ranked=out.indices.sorted{let a=priority(out[$0]),b=priority(out[$1]);return a==b ? $0>$1:a>b};let keep=Set(ranked.prefix(600));out=out.indices.compactMap{keep.contains($0) ? out[$0]:nil}
+    };return out
   }
   static func candidate(from before: String, to after: String) -> Term? {
     let a = Array(before.trimmed)
@@ -201,8 +213,9 @@ enum PersonalCorrection {
     if ar-lo==1, br-lo==1, SoundShelf.han(a[lo]), SoundShelf.han(b[lo]) {
       let text=String(b), tokenizer=NLTokenizer(unit:.word); tokenizer.string=text; tokenizer.setLanguage(.simplifiedChinese)
       let range=tokenizer.tokenRange(at:text.index(text.startIndex,offsetBy:lo)), token=text[range]
-      guard (2...10).contains(token.count), token.allSatisfy(SoundShelf.han) else {return nil}
-      lo=text.distance(from:text.startIndex,to:range.lowerBound); br=lo+token.count; ar=br
+      if let full=NameBoundary.enclosing(b,edit:lo..<br) {lo=full.lowerBound;br=full.upperBound;ar=br}
+      else {guard (2...10).contains(token.count), token.allSatisfy(SoundShelf.han) else {return nil}
+        lo=text.distance(from:text.startIndex,to:range.lowerBound); br=lo+token.count; ar=br}
     }
     // A space between Chinese and a Latin name is typography, not part of the alias.
     let edge = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "."))

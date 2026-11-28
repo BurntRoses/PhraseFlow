@@ -430,10 +430,6 @@ struct InputTarget: ReviewRecipient {
     }
     return now
   }
-  mutating func guardLiveField(start:TimeInterval?) {
-    if fieldOnly || unresolved || responder != nil { activity = Activity(owner: pid, start: start) }
-    responder?.observe()
-  }
   func noteStopKey() {activity?.stopKey()}
   func stopObserving() {activity?.stop()}
   fileprivate enum Document: Equatable {
@@ -513,20 +509,25 @@ struct InputTarget: ReviewRecipient {
     _=attr(ax,kAXRoleAttribute)
     _=AXUIElementSetAttributeValue(ax,(electron ? "AXManualAccessibility" : "AXEnhancedUserInterface") as CFString,kCFBooleanTrue)
   }
-  static func capture(expected: pid_t? = nil, prepare: Bool = false) -> Self? {
+  static func capture(expected: pid_t? = nil, prepare: Bool = false, trackLive:Bool=false, startKey:TimeInterval?=nil) -> Self? {
     guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid(),
           expected == nil || expected == app.processIdentifier
     else { return nil }
-    return routedTarget(pid:app.processIdentifier, identifier:app.bundleIdentifier) {
+    let guardAtPress=trackLive ? Activity(owner:app.processIdentifier,start:startKey) : nil
+    var target=routedTarget(pid:app.processIdentifier, identifier:app.bundleIdentifier) {
       if prepare {prepareEditor(app)}; return inspectEditor(in:app.processIdentifier)
     }
+    if trackLive, target.fieldOnly || target.unresolved || target.responder != nil {
+      target.activity=guardAtPress;target.responder?.observe()
+    };return target
   }
   fileprivate static func focused(in pid: pid_t) -> Self {
     routedTarget(pid:pid, identifier:NSRunningApplication(processIdentifier:pid)?.bundleIdentifier) {inspectEditor(in:pid)}
   }
   static func routedTarget(pid:pid_t, identifier:String?, editor:()->Self) -> Self {
     let original: Self
-    switch InputRouting.route(identifier) {
+    let route = InputRouting.route(identifier)
+    switch route {
     case .editor:
       original = editor()
       guard original.field == .unknown || original.field == .nonText else { return original }
@@ -534,7 +535,7 @@ struct InputTarget: ReviewRecipient {
     case .protected: return Self(pid:pid,element:nil,window:nil,range:nil,field:.secure)
     case .responder: original = Self(pid:pid,element:nil,window:nil,range:nil,field:.unknown)
     }
-    switch ResponderPaste.capture(pid: pid) {
+    switch ResponderPaste.capture(pid: pid, privateComposer: route == .responder) {
     case .ready(let binding):
       var target = Self(pid:pid,element:nil,window:binding.window,range:nil,field:.composer)
       target.responder = binding; return target

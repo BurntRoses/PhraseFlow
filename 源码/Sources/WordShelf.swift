@@ -4,7 +4,7 @@ enum DictionarySection: String, CaseIterable {
   case catalog = "内置词库", personal = "我的词库", blocked = "屏蔽词"
 }
 enum ShieldCopy { static let note = "有同音候选时，优先选其他词。清楚说出的词照常保留。" }
-enum FrequencyCopy { static let note = "需开启「保存听写文字」。一个词在三次不同的定稿中出现，就会收进我的词库。" }
+enum FrequencyCopy { static let note = "改过或选过的词直接收录；听写中自然出现三次的词也会收录。最近常用的排在前面。" }
 
 struct PackDestination: View {
   @Binding var group: WordCollection?
@@ -204,7 +204,7 @@ struct PersonalShelf: View {
             row(w.spelling, subtitle: w.spoken.isEmpty ? nil : "读作：" + w.spoken, trail: w.imported == true ? "导入" : "手动") { edit(TermDraft(word: w)) }
           }
           ForEach(learned) { w in
-            row(w.spelling, subtitle: nil, trail: "常用 · \(w.count) 次") { edit(TermDraft(frequency: w.spelling)) }
+            row(w.spelling, subtitle: nil, trail: (w.confirmations ?? 0)>0 ? "已确认 · \(w.count) 次" : "常用 · \(w.count) 次") { edit(TermDraft(frequency: w.spelling)) }
           }
         }.panelPaint()
       }

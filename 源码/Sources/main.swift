@@ -105,6 +105,7 @@ import UniformTypeIdentifiers
     menu.addItem(.separator())
     _ = add("打开听写", #selector(home), "waveform")
     let copy=add("复制上次听写",#selector(copyLast),"doc.on.doc");copy.isEnabled = !desk.last.isEmpty && !desk.recordingBusy && !desk.editing && !desk.awaitingReview && !desk.confirming
+    if !desk.readingChoices.isEmpty && !desk.recordingBusy && !desk.confirming { _ = add("上次听写的可选写法", #selector(showChoices), "text.badge.checkmark") }
     let replay = add(desk.rehearing == nil ? "增强上次听写" : "查看增强识别", #selector(rehear), "waveform.badge.magnifyingglass")
     replay.isEnabled = desk.rehearing != nil || (desk.latestReplayID != nil && !desk.recordingBusy && !desk.confirming)
     _ = add("历史记录", #selector(history), "clock.arrow.circlepath")
@@ -132,6 +133,7 @@ import UniformTypeIdentifiers
     if let r=desk.rehearing { if r.inCapsule { capsule.sync() } else { open(r.origin) } }
     else { desk.rehear(inCapsule:true) }
   }
+  @objc func showChoices(){desk.showLastChoices()}
   @objc func copyLast() { if !desk.recordingBusy && !desk.editing && !desk.awaitingReview { _=desk.copyCurrent() } }
   @objc func history() { open(.history) }
   @objc func words() { open(.terms) }

@@ -2,14 +2,15 @@
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
 --><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
  <channel><title>如流 · PhraseFlow</title><link>https://github.com/BurntRoses/shengru</link><description>macOS</description>
-  <item><title>如流 1.0.0</title><pubDate>Sat, 28 Nov 2026 08:33:05 +0000</pubDate>
-   <sparkle:version>25</sparkle:version><sparkle:shortVersionString>1.0.0</sparkle:shortVersionString><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-   <description sparkle:descriptionFormat="plain-text">松开右 ⌘ 后，文字直接进入开始听写时的输入框；聊天内容不会自动发送。
-	长段听写只显示两行，可上翻阅读；分段优先依据语意。</description>
-   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.0.0-build.25/Shengru.dmg" type="application/octet-stream" length="156813343" sparkle:edSignature="V/22m3VIJ9SxZYpNsEdi7oxmxQ+1wFZ9maFAmT20v5i1OardvBzj1rZOflOCKQ/BjEgLbUZdO8AA5vLF+wzWBw=="></enclosure>
+  <item><title>如流 1.0.0</title><pubDate>Sat, 28 Nov 2026 17:35:55 +0000</pubDate>
+   <sparkle:version>26</sparkle:version><sparkle:shortVersionString>1.0.0</sparkle:shortVersionString><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+   <description sparkle:descriptionFormat="plain-text">在聊天窗口听写时保留原窗口焦点，不按发送键。
+	定稿时核对上下文和个人词库。改过、选过的词会记住；可在悬浮窗连续点选或多选写法，支持撤销。
+	长文的正文与删改对照分别滚动。悬浮窗适配其他应用的全屏空间。</description>
+   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.0.0-build.26/Shengru.dmg" type="application/octet-stream" length="157047305" sparkle:edSignature="hH70+J20Ufmn/gYh9X0MeXqXSK5bHKOZaZNxTpfH7O4QmXA+kyO0ZpgZVgdfzA5nn6k8dIGcIrZHQsNuZxtuDQ=="></enclosure>
   </item>
  </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 2ra6Vk0LYMyOZwuC5pdbPPcHtHlzfzOtpeMPzIx/dYK/yx5KGb52Sc2tvmpXN8kIztMSZpnsE7/jwGN/Cyp3DQ==
-length: 1316
+edSignature: gvhNaCQoI1Id7FrEspZtc9HsddaLMZeAAM5lmtAgAOjOE6cymU9AUqZ1D+MpWFQ83yn1ACKUPY1avXxOL/xcBw==
+length: 1433
 -->

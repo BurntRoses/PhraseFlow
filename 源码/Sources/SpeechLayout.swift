@@ -150,14 +150,16 @@ enum SpeechLayout {
 // Final proofreading starts from the parts, never from the painted preview.
 final class LiveComposition {
   let level: EditLevel, index: Transcript.WordIndex, vocabulary: BuiltinVocabulary
+  let personal:PersonalReadings
   let shield: WordBias
   private(set) var liveEdit:ProofMark?
   private(set) var parts: [SpeechPart] = []
   private var ink = "", working = "", lastRaw: SpeechPart?, lastPaint = ""
   init(
     level: EditLevel, terms: [Term], vocabulary: BuiltinVocabulary, learned: [Term] = [],
-    previous: [String] = [], shield: WordBias = WordBias([]), hanAlphabet: Set<Character>? = nil
+    previous: [String] = [], shield: WordBias = WordBias([]), hanAlphabet: Set<Character>? = nil, familiar:[FrequentWords.Entry]=[]
   ) {
+    personal=PersonalReadings(terms:terms.filter{!shield.discourages($0.spelling)},familiar:familiar)
     self.shield = shield
     self.level = level
     index = Transcript.WordIndex(
@@ -272,22 +274,15 @@ final class LiveComposition {
     if choices.isEmpty, vocabulary.readingPeers(bare) == nil {
       choices = Transcript.alternatives(
         in: final, original: original, index: index, vocabulary: vocabulary)
-      // Neutral replays may change this one span only; both must agree on the full phrase.
-      // Otherwise keep the first reading and offer the word, not a rewritten sentence.
-      if let reread, !choices.isEmpty {
-        func normalized(_ s: String) -> String {
-          s.components(separatedBy: BuiltinVocabulary.spokenEdge).joined()
-        }
-        let votes = reread().map(normalized)
-        if votes.count == 2, votes[0] == votes[1],
-          let edit = choices.first(where: { !shield.discourages($0.word) && $0.applying(to: original).map(normalized) == votes[0] }
-          ), let fresh = edit.applying(to: final)
-        {
-          final = fresh
-          choices.removeAll { $0.applying(to: fresh) == nil }
-        }
-      }
     }
+    // Local semantic evidence is part of the first delivered text, not a second visible
+    // paste or a later rewrite. Only unresolved short takes need additional audio passes.
+    if vocabulary.readingPeers(bare) == nil, !vocabulary.words.isEmpty {
+      var result=ReplayVocabulary.review(final,vocabulary:vocabulary,index:index,offered:choices)
+      if let reread,!result.choices.isEmpty {result=ReplayEvidence.confirmedChoices(result,votes:reread(),index:index,bias:shield)}
+      final=result.text;choices=result.choices
+    }
+    let preferred=personal.review(.init(text:final,choices:choices),index:index,bias:shield);final=preferred.text;choices=preferred.choices
     // Pending preferences are suggestions, never inputs to an acoustic vote.
     for c in Transcript.personalChoices(in:final,index:index) where choices.count < 8 && !choices.contains(c) { choices.append(c) }
     return (

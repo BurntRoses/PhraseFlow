@@ -10,6 +10,7 @@ struct ReplayRequest {
   let terms: [Term], learned: [Term], previous: [String], hints: [String], policy: WordPolicy, proof: Bool
 
   var alternateDirectory: URL? = nil
+  var familiar:[FrequentWords.Entry]=[]
 
   static func model(for chosen: SpeechModel, installed: Set<SpeechModel>) -> SpeechModel {
     if chosen == .mandarinXL, installed.contains(chosen) { return chosen }
@@ -52,13 +53,17 @@ struct ReplayRequest {
     var decoder=try Recognizer(directory,profile:model,deepSearch:true)
     var vocab=SessionVocabulary()
     func whole(_ r:Recognizer) throws -> (raw:String,final:String,choices:[ReadingChoice]) {
-      let stream=try vocab.open(r,level:level,terms:terms,policy:policy,learned:learned,previous:previous,proof:proof,replayHints:hints)
+      let stream=try vocab.open(r,level:level,terms:terms,policy:policy,learned:learned,previous:previous,proof:proof,replayHints:hints,familiar:familiar)
       try read(0,48){ _=stream.feed($0,preview:false) }; try Task.checkCancellation(); return stream.end()
     }
     let reading=try whole(decoder); try Task.checkCancellation()
     if let alternateDirectory, model != .bundled { decoder=try Recognizer(alternateDirectory,profile:.bundled,deepSearch:true) }
     var windows=WindowHearing(); try read(49,95){ try windows.feed($0,recognizer:decoder) }
     let independently=try windows.finish(decoder); try Task.checkCancellation(); report(98)
+    func prefer(_ base:ReplayEvidence.Result)->ReplayEvidence.Result {
+      guard proof else{return base};let shield=WordBias(policy.blocked)
+      return PersonalReadings(terms:terms.filter{!shield.discourages($0.spelling)},familiar:familiar).review(base,index:Transcript.WordIndex(terms),bias:shield)
+    }
     let full=reading.final.trimmed
     let active = proof ? vocab.words(for:policy) : BuiltinVocabulary.plain
     if !Desk.hasWords(full) {
@@ -66,12 +71,17 @@ struct ReplayRequest {
       // supply alternatives or an unsaved preview, but must not outvote an existing draft.
       guard Desk.hasWords(independently) else {throw VoiceFault.message("没有听清可核对的语音。")}
       let only=Transcript.render(independently,level:level,index:Transcript.WordIndex(terms),vocabulary:active,final:true,decoderLayout:true)
-      return ReplayEvidence.singleHearing(original:original,heard:only,terms:terms,blocked:policy.blocked)
+      return prefer(ReplayEvidence.singleHearing(original:original,heard:only,terms:terms,blocked:policy.blocked))
     }
-    let lex = proof ? ReplayVocabulary.review(full,vocabulary:active,terms:terms,previous:previous) : (text:full,choices:[])
-    let result=ReplayEvidence.reconcile(original:original,full:lex.text,raw:reading.raw,witness:Transcript.numbers(independently),
-      offered:reading.choices+lex.choices,terms:terms,blocked:policy.blocked,vocabulary:active)
-    try Task.checkCancellation(); return result
+    let witness=Transcript.numbers(independently)
+    var result=ReplayEvidence.reconcile(original:original,full:full,raw:reading.raw,witness:witness,
+      offered:reading.choices,terms:terms,blocked:policy.blocked,vocabulary:active)
+    if proof, !original.isEmpty, let sounds=BuiltinVocabulary.shared.classics {
+      let index=Transcript.WordIndex(terms,graph:active.graph,previousLine:previous.first ?? "")
+      result=ReplayVocabulary.review(result.text,vocabulary:active,index:index,offered:result.choices,
+        witnessed:ReplayEvidence.witness(for:result.text,heard:witness,sounds:sounds))
+    }
+    try Task.checkCancellation(); return prefer(result)
   }
 }
 
@@ -83,9 +93,12 @@ final class Rehearing: ObservableObject, Identifiable {
   @Published private(set) var percent:Int?
   @Published var preview: String?
   @Published var previewChoices=[ReadingChoice]()
-  @Published private(set) var previousPreviews=[String]()
-  func pickPreview(_ choice:ReadingChoice) {guard let before=preview,let after=choice.applying(to:before) else {return};previousPreviews.append(before);preview=after}
-  func undoPreview() {if let old=previousPreviews.popLast() {preview=old}}
+  @Published private(set) var previousPreviews=[(String,[ReadingChoice])]()
+  func pickPreview(_ choices:[ReadingChoice]) {
+    guard let before=preview,let edit=ReadingEdits.apply(choices,in:before,pool:previewChoices) else {return}
+    previousPreviews.append((before,previewChoices));preview=edit.text;previewChoices=edit.remaining
+  }
+  func undoPreview() {if let (text,pool)=previousPreviews.popLast() {preview=text;previewChoices=pool}}
   private var job:Task<Void,Never>?, ticket:UUID?
   init(id:UUID,original:String,origin:Page,draft:Bool,inCapsule:Bool=false) {
     recordID=id; self.original=original; self.origin=origin; forDraft=draft; self.inCapsule=inCapsule

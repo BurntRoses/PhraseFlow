@@ -84,7 +84,7 @@ final class Recognizer {
   func open(
     hints: [String] = [], level: EditLevel = .natural, terms: [Term] = [],
     vocabulary: BuiltinVocabulary = .shared, learned: [Term] = [], previous: [String] = [],
-    shield: WordBias = WordBias([]), proof: Bool = true
+    shield: WordBias = WordBias([]), proof: Bool = true, familiar:[FrequentWords.Entry]=[]
   ) throws -> SpeechStream {
     guard let s = voice_context_stream(handle, hints.compactMap(encodeHint).joined(separator: "/"))
     else { throw VoiceFault.message("无法开始听写，请再试一次。") }
@@ -92,7 +92,7 @@ final class Recognizer {
       self, handle, s, proof,
       LiveComposition(
         level: level, terms: terms, vocabulary: vocabulary, learned: learned, previous: previous,
-        shield: shield, hanAlphabet: hanAlphabet))
+        shield: shield, hanAlphabet: hanAlphabet, familiar:familiar))
   }
 }
 final class SpeechStream {
@@ -361,7 +361,7 @@ struct SessionVocabulary {
   // The first hearing is always the model's own. Only an explicitly requested second
   // hearing can try word hints; its independent witness still receives none.
   mutating func open(_ r: Recognizer, level: EditLevel, terms: [Term], policy: WordPolicy,
-                     learned: [Term], previous: [String], proof: Bool, replayHints: [String]? = nil) throws -> SpeechStream {
+                     learned: [Term], previous: [String], proof: Bool, replayHints: [String]? = nil, familiar:[FrequentWords.Entry]=[]) throws -> SpeechStream {
     let vocab = proof ? words(for: policy) : BuiltinVocabulary.plain
     let shield = WordBias(proof ? policy.blocked : [])
     var allowed = [String]()
@@ -373,7 +373,7 @@ struct SessionVocabulary {
     }
     return try r.open(
       hints: allowed, level: level, terms: proof ? terms : [], vocabulary: vocab, learned: proof ? learned : [],
-      previous: previous, shield: shield, proof: proof)
+      previous: previous, shield: shield, proof: proof, familiar:proof ? familiar:[])
   }
 }
 
@@ -392,6 +392,7 @@ final class SessionAudio {
     queue.async {
       do {
         _ = BuiltinVocabulary.shared
+        ReplayVocabulary.warm()
         let destination = next ?? self.model
         if self.recognizer == nil || destination != self.model {
           try package?.validate(destination)
@@ -405,7 +406,7 @@ final class SessionAudio {
   }
   func begin(
     _ id: UUID, url: URL?, level: EditLevel, terms: [Term],
-    policy: WordPolicy = WordPolicy(), learned: [Term] = [], previous: [String] = [], compact: Bool = true, recover: Bool = true, proof:Bool = true,
+    policy: WordPolicy = WordPolicy(), learned: [Term] = [], previous: [String] = [], compact: Bool = true, recover: Bool = true, proof:Bool = true, familiar:[FrequentWords.Entry]=[],
     failure: @escaping (Error) -> Void
   ) {
     storage.start(id,url:url,compact:compact,recover:recover)
@@ -413,7 +414,7 @@ final class SessionAudio {
       do {
         guard let r = self.recognizer else { throw VoiceFault.message("语音资源尚未就绪。") }
         self.stream = try self.vocabulary.open(r, level: level, terms: terms,
-          policy: policy, learned: learned, previous: previous, proof: proof)
+          policy: policy, learned: learned, previous: previous, proof: proof, familiar:familiar)
         self.key = id
         self.count = 0
       } catch { _ = self.storage.end(id,discard:true); DispatchQueue.main.async { failure(error) } }

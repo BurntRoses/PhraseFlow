@@ -213,14 +213,27 @@ struct WorkspaceView: View {
   }
   private var dictate: some View {
     GeometryReader { space in
-      ScrollView {
-        VStack(alignment: .leading, spacing: 14) {
-          dictateCard
-          if !d.allowMic || !d.keyConnected || d.usingBackupKey || (d.options.autoInsert && !d.allowInsert) { permissionShortcut }
-          ReviewCard(d:d, editorHeight:min(280,max(116,space.size.height * 0.43)))
-        }.padding(.bottom, 4)
+      let short = space.size.height < 550
+      let needsPermission = !d.allowMic || !d.keyConnected || d.usingBackupKey || (d.options.autoInsert && !d.allowInsert)
+      VStack(alignment:.leading,spacing:10) {
+        if short {
+          VStack(alignment:.leading,spacing:0){compactCapture(permission:needsPermission);if space.size.height>=325 {LiveLine(d:d).padding(.horizontal,14).padding(.bottom,8)}}.panelPaint()
+        } else {dictateCard}
+        if needsPermission && !short {permissionShortcut}
+        GeometryReader {room in ReviewCard(d:d,available:room.size)}
       }
     }
+  }
+  private func compactCapture(permission:Bool)->some View {
+    HStack(spacing:9) {
+      Button {d.toggle()} label:{Image(systemName:d.phase == .listen ? "stop.fill":"mic.fill").frame(width:20)}.deskAction(primary:true)
+        .accessibilityLabel(d.phase == .listen ? "结束听写":"在此试说").disabled(d.phase == .finish || !d.ready || d.editing || d.awaitingReview || d.confirming)
+      Text(d.phase == .listen ? "正在听写" : d.activeTrigger.rawValue).font(.headline)
+      if d.phase == .listen {CaptureCaption(d:d)}
+      Spacer(minLength:4)
+      if permission {IconAction(symbol:"hand.raised",title:d.globalStatus){d.settingsSection = .privacy;d.page = .settings}}
+      Picker("整理方式",selection:$d.options.level){ForEach(EditLevel.allCases){Text($0.title).tag($0)}}.labelsHidden().fixedSize().keyCue()
+    }.padding(.horizontal,14).frame(height:48)
   }
   private var dictateCard: some View {
     VStack(alignment: .leading, spacing: 16) {

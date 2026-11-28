@@ -104,8 +104,10 @@ final class Desk: ObservableObject {
   private let draftBuffer = DraftBuffer()
   var draft: String { get { draftBuffer.text } set { draftBuffer.text=newValue } }
   @Published private(set) var readingChoices: [ReadingChoice] = []
+  private struct Evidence {let words:[String], rules:[Term]}
   private struct ReadingEdit {
     let id: UUID, from: String, to: String, inDraft: Bool, choices: [ReadingChoice]
+    var picked:[ReadingChoice]=[], previous:Evidence?=nil
   }
   @Published private var readingTrail=[ReadingEdit]()
   private var readingEdit:ReadingEdit? {
@@ -375,7 +377,9 @@ final class Desk: ObservableObject {
       if !preparing { warm() }
       return
     }
-    target = InputTarget.capture(prepare:options.autoInsert)
+    let start:TimeInterval?
+    if activeTrigger.registered, case let .start(t)=press {start=t} else {start=nil}
+    target = InputTarget.capture(prepare:options.autoInsert,trackLive:options.autoInsert && !options.reviewFirst,startKey:start)
     if let reason = target?.recordingNotice {
       target = nil
       notice(reason)
@@ -387,11 +391,6 @@ final class Desk: ObservableObject {
       }
       notice("需要麦克风权限")
       return
-    }
-    if options.autoInsert && !options.reviewFirst {
-      let start:TimeInterval?
-      if activeTrigger.registered, case let .start(t)=press {start=t} else {start=nil}
-      target?.guardLiveField(start:start)
     }
     rehearing = nil
     previewing = false
@@ -409,7 +408,7 @@ final class Desk: ObservableObject {
       options.keepText && options.linkContext
       ? conversation.next(for: destination, rows: rows) : nil
     let previous = ConversationWindow.recent(runConversation, rows: rows)
-    let learned = options.learning ? memories : []
+    let learned = options.learning ? memories.filter{frequencies.allows($0.spelling)} : []
     stable = ""
     tail = ""
     level = 0
@@ -426,7 +425,7 @@ final class Desk: ObservableObject {
       runOptions.keepAudio ? lib.spool.appendingPathComponent(id.uuidString + ".clips") : nil
     audio.begin(
       id, url: saved, level: runOptions.level, terms: runTerms, policy: policy,
-      learned: learned, previous: previous, compact:runOptions.compactQuiet, recover:!runOptions.reviewFirst, proof:runOptions.proofWords
+      learned: learned, previous: previous, compact:runOptions.compactQuiet, recover:!runOptions.reviewFirst, proof:runOptions.proofWords, familiar:recognitionShelf
     ) { [weak self] e in
       guard let s = self, s.session == id else { return }
       s.mic.stop()
@@ -601,11 +600,13 @@ final class Desk: ObservableObject {
     insertedEarlier = out.confirmed
     delivered = out.passage.flatMap { passage in lastID.map { ($0, passage) } }
     showEdits = false
-    phase = out.keep ? .result : .idle
+    phase = out.keep || !readingChoices.isEmpty ? .result : .idle
     onChange?(); onMenu?()
-    if out.keep {hide(in:resultDwell)} else {pending?.cancel()}
+    if phase == .result {hide(in:resultDwell)} else {pending?.cancel()}
   }
-  var resultDwell:Double { needsCopy && !copied ? max(10,options.appearance.hideDelay) : options.appearance.hideDelay }
+  var panelOffers:Bool {phase == .result && !panelEditing && !readingChoices.isEmpty && readingChoices.contains{$0.range(in:reviewText) != nil}}
+  func showLastChoices() {guard !recordingBusy,!confirming,!editing,!readingChoices.isEmpty else{return};if rehearing?.stage == .working{return};rehearing=nil;phase = .result;screen=NSScreen.screens.first{$0.frame.contains(NSEvent.mouseLocation)}?.frame;onChange?();hide(in:resultDwell)}
+  var resultDwell:Double { panelOffers ? max(8,options.appearance.hideDelay):needsCopy && !copied ? max(10,options.appearance.hideDelay) : options.appearance.hideDelay }
   private func flashReview(_ id:UUID) {
     showEdits = options.appearance.review && options.appearance.animate && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && raw != last
     if showEdits {
@@ -662,7 +663,7 @@ final class Desk: ObservableObject {
     if let entry=heldReview {
       let to=canSendReviewed ? entry.target : nil
       guard store(entry,text:text) else {return}
-      rememberChange(learningBase,text,record:id); heldReview=nil; awaitingReview=false; editing=false;panelEditing=false
+      rememberChange(learningBase,text,record:id,picked:readingTrail.filter{$0.id==id && $0.inDraft}.flatMap(\.picked)); heldReview=nil; awaitingReview=false; editing=false;panelEditing=false
       readingChoices=readingChoices.filter{$0.applying(to:text) != nil};readingEdit=nil;draft=text;last=text;stable=text;tail="";showEdits=false
       onChange?()
       if let to { confirming=true; to.insertReviewed(text) { [weak self] out in self?.confirming=false;self?.presentResult(out,id:UUID()) } }
@@ -672,7 +673,7 @@ final class Desk: ObservableObject {
       // insertion receipt may replace text; changing an older history entry never writes outside the app.
       if wasPanel {panelEditing=false;onChange?()}
       if before != text, !setReading(text,id:id,inDraft:false,pool:readingChoices,from:.dictate,manual:true) {panelEditing=wasPanel;onChange?();return}
-      rememberChange(learningBase,text,record:id); editing=false;panelEditing=false;readingEdit=nil;draft=text
+      rememberChange(learningBase,text,record:id,picked:readingTrail.filter{$0.id==id && $0.inDraft}.flatMap(\.picked)); editing=false;panelEditing=false;readingEdit=nil;draft=text
       if before == text {status="定稿未改动"}; onChange?();if phase == .result && !confirming {hide(in:resultDwell)}
     }
   }
@@ -691,30 +692,52 @@ final class Desk: ObservableObject {
     }
     historyDraft=nil;return true
   }
-  private func rememberChange(_ before:String,_ after:String,record:UUID) {
-    guard options.learning,before != after else {return}
-    let pairs=PersonalCorrection.candidates(from:before,to:after).filter { pair in
-      PersonalCorrection.learnable(pair) && !terms.contains { $0.spoken.caseInsensitiveCompare(pair.spoken) == .orderedSame || $0.spelling.caseInsensitiveCompare(pair.spoken) == .orderedSame }
+  private var recognitionShelf:[FrequentWords.Entry] {options.keepText && options.collectFrequent ? frequencies.forRecognition.filter{admitsFrequent($0.spelling)} : []}
+  private func evidence(_ id:UUID)->Evidence { .init(words:frequencies.confirmed(in:id),rules:memories.filter{$0.scope?.observations?.contains(where:{$0.record==id})==true}) }
+  private func undoEvidence(_ e:ReadingEdit) {
+    guard let p=e.previous else{return}
+    if options.keepText && options.collectFrequent {_ = changeFrequencies{$0.restore(p.words,text:e.from,id:e.id,withdraw:e.picked.map(\.word))}}
+    if options.learning {
+      var remaining=memories.compactMap{t -> Term? in
+        guard var scope=t.scope,var votes=scope.observations,votes.contains(where:{$0.record==e.id}) else{return t}
+        votes.removeAll{$0.record==e.id};guard let last=votes.last else{return nil};scope.observations=votes;scope.anchors=last.anchors;scope.topics=last.topics;var x=t;x.scope=scope;return x}
+      for var t in p.rules {guard let vote=t.scope?.observations?.first(where:{$0.record==e.id}),frequencies.allows(t.spelling) else{continue};t.scope=MemoryScope(topics:vote.topics,anchors:vote.anchors);remaining=PersonalCorrection.merging([t],into:remaining,record:e.id,before:"",after:e.from)}
+      if remaining != memories {saveMemories(remaining)}
     }
-    let next=PersonalCorrection.merging(pairs,into:memories,record:record,before:before,after:after)
+  }
+  private func rememberChange(_ before:String,_ after:String,record:UUID, picked:[ReadingChoice]=[]) {
+    guard before != after,WordCapture.canLearn(before),WordCapture.canLearn(after) else{return}
+    let graph=BuiltinVocabulary.shared.graph
+    var pairs=PersonalCorrection.candidates(from:before,to:after,graph:graph)
+    for c in picked where after.contains(c.word) {
+      guard let r=c.range(in:before), !pairs.contains(where:{$0.spelling==c.word && $0.spoken==c.heard}) else{continue}
+      let l=String(before[..<r.lowerBound].suffix(36)),rr=String(before[r.upperBound...].prefix(36))
+      guard !NameBoundary.spellingInstruction(l,rr),!ClassicalCorpus.verbatim(l) else{continue}
+      pairs.append(Term(spelling:c.word,spoken:c.heard,scope:MemoryScope.make(left:l,right:rr,graph:graph)))
+    }
+    if options.keepText && options.collectFrequent {let words=(pairs.filter{PersonalCorrection.learnable($0) || WordCapture.selectedWord($0.spelling)}.map(\.spelling)+picked.map(\.word)).filter{(2...32).contains($0.count) && !$0.contains(where:{$0.isNewline}) && !WordCapture.isCommon($0.lowercased()) && admitsFrequent($0)};_ = changeFrequencies{$0.revise(after,id:record,confirmed:words)}}
+    guard options.learning else{return}
+    let accepted=pairs.filter{p in frequencies.allows(p.spelling) && !blockedWordKeys.contains(p.spelling.lowercased()) && PersonalCorrection.learnable(p) && !terms.contains{$0.spoken.caseInsensitiveCompare(p.spoken) == .orderedSame || $0.spelling.caseInsensitiveCompare(p.spoken) == .orderedSame}}
+    let next=PersonalCorrection.merging(accepted,into:memories,record:record,before:before,after:after)
     if next != memories {saveMemories(next)}
   }
-  private func clearReplayNotice(_ id:UUID, capsuleMessage:String? = nil) {
+  private func updateReplayNotice(_ id:UUID, _ note:String) {
     guard let r=rehearing,r.recordID==id,r.stage != .working else {return}
-    if r.inCapsule, let note=capsuleMessage {
-      if confirming {r.done("正在核对原处");return}
-      r.done(insertedEarlier && !r.forDraft ? (needsCopy ? note + "，请核对原处文字" : note + "，已同步原处") : note)
-    } else { rehearing=nil }
+    let tracksSource = r.origin == .dictate && insertedEarlier && !r.forDraft
+    r.done(tracksSource ? (confirming ? "正在核对原处" : status) : note)
   }
-  func chooseReading(_ choice: ReadingChoice) {
-    guard !recordingBusy, !confirming, let id = lastID, readingChoices.contains(choice),
-      let edited = choice.applying(to: reviewText) else { return }
-    let e = ReadingEdit(id: id, from: reviewText, to: edited, inDraft: editing || awaitingReview, choices: readingChoices)
-    if setReading(edited, id: id, inDraft: e.inDraft, pool: e.choices, from: .dictate) { readingEdit = e; clearReplayNotice(id,capsuleMessage:"已替换写法") }
+  func chooseReading(_ choices: [ReadingChoice]) {
+    guard !recordingBusy, !confirming, let id=lastID,
+      let edit=ReadingEdits.apply(choices,in:reviewText,pool:readingChoices) else {return}
+    let e=ReadingEdit(id:id,from:reviewText,to:edit.text,inDraft:editing || awaitingReview,choices:readingChoices)
+    var vote=e;vote.picked=choices;if !e.inDraft {vote.previous=evidence(id)}
+    if setReading(edit.text,id:id,inDraft:e.inDraft,pool:edit.remaining,from:.dictate) {
+      if !e.inDraft {rememberChange(e.from,edit.text,record:id,picked:choices)};readingEdit=vote; updateReplayNotice(id,"已替换写法")
+    }
   }
   func undoReading() {
     guard canUndoReading, let e = readingEdit, setReading(e.from, id: e.id, inDraft: e.inDraft, pool: e.choices, from: .dictate) else { return }
-    readingChoices = e.choices; _=readingTrail.popLast(); clearReplayNotice(e.id,capsuleMessage:"已撤销上次替换")
+    undoEvidence(e);readingChoices = e.choices; _=readingTrail.popLast(); updateReplayNotice(e.id,"已撤销上次替换")
   }
   func canPickHistory(_ id: UUID) -> Bool {
     !recordingBusy && !confirming && historyDraft == nil && !(id == lastID && (editing || awaitingReview))
@@ -723,17 +746,18 @@ final class Desk: ObservableObject {
     guard let e = readingEdit else { return false }
     return canPickHistory(row.id) && e.id == row.id && !e.inDraft && row.text == e.to
   }
-  func chooseHistory(_ c: ReadingChoice, id: UUID) {
-    guard canPickHistory(id), let row = rows.first(where: { $0.id == id }), let pool = row.choices,
-      pool.contains(c), let text = row.text, let revised = c.applying(to: text) else { return }
-    if setReading(revised, id: id, inDraft: false, pool: pool, from: .history) {
-      readingEdit = ReadingEdit(id: id, from: text, to: revised, inDraft: false, choices: pool); clearReplayNotice(id)
+  func chooseHistory(_ choices:[ReadingChoice], id:UUID) {
+    guard canPickHistory(id), let row=rows.first(where:{$0.id==id}), let pool=row.choices, let text=row.text,
+      let edit=ReadingEdits.apply(choices,in:text,pool:pool) else {return}
+    let previous=evidence(id)
+    if setReading(edit.text,id:id,inDraft:false,pool:edit.remaining,from:.history) {
+      rememberChange(text,edit.text,record:id,picked:choices);readingEdit=ReadingEdit(id:id,from:text,to:edit.text,inDraft:false,choices:pool,picked:choices,previous:previous);updateReplayNotice(id,"已替换写法")
     }
   }
   func undoHistory(_ id: UUID) {
     guard let e = readingEdit, let row = rows.first(where: { $0.id == id }), canUndoHistory(row),
       setReading(e.from, id: id, inDraft: false, pool: e.choices, from: .history) else { return }
-    _=readingTrail.popLast(); clearReplayNotice(id)
+    undoEvidence(e);_=readingTrail.popLast(); updateReplayNotice(id,"已撤销上次替换")
   }
   // Only a current dictation can revise its verified original passage; history and drafts stay local.
   private func setReading(_ text: String, id: UUID, inDraft: Bool, pool: [ReadingChoice], from origin: Page, manual:Bool = false) -> Bool {
@@ -751,7 +775,7 @@ final class Desk: ObservableObject {
       let receipt=delivered,original=last
       delivered=nil;last=text;draft=text;stable=text;tail="";needsCopy=true
       status=insertedEarlier ? "已更新定稿，原处文字未变" : "已更新定稿"
-      if origin == .dictate, manual || page == .dictate || capsuleReplay?.recordID == id,options.autoInsert,allowInsert,
+      if origin == .dictate, manual || phase == .result || page == .dictate || capsuleReplay?.recordID == id,options.autoInsert,allowInsert,
         let sent=receipt,sent.id==id,sent.passage.covers(original) {
         confirming=true;status="正在核对原处"
         sent.passage.replace(with:text) { [weak self] result,next in
@@ -865,7 +889,8 @@ final class Desk: ObservableObject {
       let evidence = supported
       DispatchQueue.main.async {
         guard let self, self.wordEpoch == epoch, self.options.collectFrequent, self.options.keepText else { return }
-        let filtered = names.filter { self.admitsFrequent($0) }
+        guard self.rows.contains(where:{$0.id==id && $0.text==text}) else{return}
+        let filtered = (self.frequencies.retained(in:text,id:id)+names).filter { self.admitsFrequent($0) }
         _ = self.changeFrequencies { $0.observe(filtered, id: id, supported:evidence) }
       }
     }
@@ -876,7 +901,7 @@ final class Desk: ObservableObject {
     do { try lib.saveFrequencies(next); frequencies = next; return true }
     catch { message = "常用词未能保存。"; return false }
   }
-  @discardableResult func forgetFrequent(_ name: String) -> Bool { changeFrequencies { $0.forget(name) } }
+  @discardableResult func forgetFrequent(_ name: String) -> Bool {guard changeFrequencies({$0.forget(name)}) else{return false};readingEdit=nil;let kept=memories.filter{$0.spelling.caseInsensitiveCompare(name) != .orderedSame};if kept != memories {saveMemories(kept)};return true}
   func clearFrequent() { wordEpoch = UUID(); _ = changeFrequencies { $0.clear() } }
   func persistTerms(_ next: [Term]) {
     do {
@@ -996,8 +1021,8 @@ extension Desk {
     let familiar=options.collectFrequent ? frequencies.hints(previous:context){self.admitsFrequent($0)} : []
     let hints=ConversationWindow.hints(previous:context,terms:active)+familiar
     let request=ReplayRequest(url:url,expectedSections:row?.sectionCount,model:model,directory:models.url(model),
-      level:entry?.options.level ?? row?.mode ?? runOptions.level,terms:active,learned:options.learning ? memories : [],previous:context,hints:hints,
-      policy:policy,proof:options.proofWords,alternateDirectory:model == .bundled ? nil : models.url(.bundled))
+      level:entry?.options.level ?? row?.mode ?? runOptions.level,terms:active,learned:options.learning ? memories.filter{frequencies.allows($0.spelling)} : [],previous:context,hints:hints,
+      policy:policy,proof:options.proofWords,alternateDirectory:model == .bundled ? nil : models.url(.bundled),familiar:recognitionShelf)
     job.start(request){ [weak self,weak job] result in guard let job else {return}; self?.finishReplay(job,result) }
   }
   func finishReplay(_ r:Rehearing,_ result:ReplayEvidence.Result) {

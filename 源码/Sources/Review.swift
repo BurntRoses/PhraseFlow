@@ -3,118 +3,122 @@ import SwiftUI
 
 struct ReviewCard: View {
   @ObservedObject var d: Desk
-  var editorHeight: CGFloat = 140
-  @LocalState private var compare = false
+  let available:CGSize
+  @LocalState private var compare = true
   @LocalState private var discard = false
-  private var live: Bool { d.recordingBusy }
-  var body: some View {
-    Surface(spacing: 10) {
-      HStack(spacing: 8) {
-        PanelTitle(title: d.awaitingReview ? "待审阅" : d.editing ? "修改定稿" : "最近定稿")
-        Spacer()
-        if d.confirming {
-          ProgressView().controlSize(.small)
-          Text("正在输入…").font(.callout).foregroundStyle(.secondary)
-        } else if !live && !d.last.isEmpty {
-          if !d.editing { Button("增强识别") { d.rehear() }.deskAction().disabled(d.rehearing?.stage == .working).help("重听原声并校正用词") }
-          if d.editing && !d.panelEditing {
-            Button(compare ? "隐藏对照" : "删改对照") { compare.toggle() }.deskAction()
-          } else {
-            if d.awaitingReview && !d.panelEditing {
-              Button("放弃…") { discard=true }.deskAction()
-              Button(d.canSendReviewed ? "确认并输入" : "确认定稿") { d.confirmReview() }.deskAction(primary: true)
-            }
-          }
+  private var changing:Bool {d.editing && !d.panelEditing}
+  private var live:Bool {d.recordingBusy}
+  private var inline:Rehearing? {d.rehearing.flatMap{$0.origin == .dictate && !$0.inCapsule ? $0:nil}}
+  var body:some View {
+    let source=changing ? d.last:d.raw, showDiff=source != d.reviewText && (changing ? compare:d.showEdits)
+    let showPicks = !live && !d.editing && (!d.readingChoices.isEmpty || d.canUndoReading)
+    let maxRows = available.height<234 ? 1:2
+    let picksHeight:CGFloat=showPicks ? 30 + 30*CGFloat(min(maxRows,d.readingChoices.count)):0
+    let room=max(48,available.height-68-(inline == nil ? 0:46)-picksHeight-(showDiff ? 32:18))
+    let measured=CapsuleMetrics.inkHeight(String(d.reviewText.prefix(600)),width:available.width,font:.systemFont(ofSize:14))+14
+    let editorHeight=min(changing ? 114:118, max(34,min(measured,room*(showDiff ? 0.48:1))))
+    Surface(inset:14,spacing:6) {
+      HStack(spacing:7) {
+        PanelTitle(title:d.awaitingReview ? "待审阅" : changing ? "修改定稿":"最近定稿");Spacer(minLength:2)
+        if d.confirming { ProgressView().controlSize(.small); Text("正在输入…").font(.callout).foregroundStyle(.secondary) }
+        else if changing {
+          IconAction(symbol:compare ? "rectangle.split.2x1.fill":"rectangle.split.2x1",title:compare ? "隐藏删改对照":"显示删改对照",size:26){compare.toggle()}
+          Button("取消",action:d.cancelEdit).deskAction()
+          Button(d.canSendReviewed ? "确认并输入":d.awaitingReview ? "确认定稿":"保存修改",action:d.confirmReview).deskAction(primary:true).disabled(d.draft.trimmed.isEmpty)
+        } else if !live && !d.last.isEmpty && !d.panelEditing {
+          Button("增强识别"){d.rehear()}.deskAction().disabled(inline?.stage == .working)
+          if d.awaitingReview {Button("放弃…"){discard=true}.deskAction();Button(d.canSendReviewed ? "确认并输入":"确认定稿",action:d.confirmReview).deskAction(primary:true)}
+          IconAction(symbol:d.copied ? "checkmark":"doc.on.doc",title:d.copyLabel){d.copyCurrent()}
         }
-        if !d.confirming && !live && !d.last.isEmpty {
-          Button {
-            d.copyCurrent()
-          } label: {
-            Label(d.copied ? "已复制" : "复制", systemImage: d.copied ? "checkmark" : "doc.on.doc")
-          }
-          .deskAction().fixedSize().disabled(d.copyText.isEmpty).accessibilityLabel(d.copyLabel)
-          .help(d.copyLabel)
+      }.frame(minHeight:30)
+      if let r=inline {RehearingInline(d:d,review:r)}
+      if d.last.isEmpty {Label("暂无定稿",systemImage:"text.cursor").font(.callout).foregroundStyle(.secondary).frame(maxWidth:.infinity,minHeight:42)}
+      else if let id=d.lastID {
+        PassageEditor(id:id,value:d.reviewText,label:"本次定稿，可编辑",editable:!live && !d.confirming,editing:changing,
+          begin:{d.editLast(open:false);return changing},change:{d.draft=$0},save:d.confirmReview,cancel:d.cancelEdit)
+          .padding(4).frame(height:editorHeight).background(Color.inkMint.opacity(changing ? 0.055:0),in:RoundedRectangle(cornerRadius:8)).help("点按文字修改")
+        if showDiff {
+          Divider();Text("删改对照").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+          let excerpt=ReviewRuns.excerpt(source,d.reviewText)
+          ScrollView {Text(excerpt).font(.callout).lineSpacing(3).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.topLeading)}
+            .frame(height:max(20,min(88,room-editorHeight,CapsuleMetrics.inkHeight(String(excerpt.characters.prefix(500)),width:available.width,font:.systemFont(ofSize:13))+6)))
         }
-      }.frame(minHeight: 30)
-      if let r=d.rehearing, r.origin == .dictate, !r.inCapsule { RehearingInline(d:d,review:r) }
-      if d.last.isEmpty {
-        Label("暂无定稿", systemImage: "text.cursor").font(.callout).foregroundStyle(
-          .secondary
-        ).frame(maxWidth: .infinity, minHeight: 68)
-      } else if let id=d.lastID {
-        PassageEditor(id:id,value:d.reviewText,label:"本次定稿，可编辑",editable:!live && !d.confirming,editing:d.editing && !d.panelEditing,
-          begin:{d.editLast(open:false);return d.editing && !d.panelEditing},change:{d.draft=$0},save:{d.confirmReview()},cancel:{d.cancelEdit()})
-          .padding(4).frame(height:d.editing ? editorHeight : min(editorHeight,max(58,CapsuleMetrics.inkHeight(d.reviewText,width:490,font:.systemFont(ofSize:15))+14)))
-          .background(Color.inkMint.opacity(d.editing ? 0.055 : 0),in:RoundedRectangle(cornerRadius:9)).help("点按文字修改")
-        if !live { candidates }
-        if compare || (d.showEdits && d.raw != d.last && !d.editing) {
-          Text(ReviewRuns.styled(d.draft != d.last ? d.last : d.raw,d.reviewText,tail:false)).font(.callout).lineSpacing(3)
-        }
-        if d.editing && !d.panelEditing {
-          HStack {
-            Button("取消") { d.cancelEdit() }.deskAction()
-            Spacer(); Button(d.canSendReviewed ? "确认并输入" : (d.awaitingReview ? "确认定稿" : "保存修改")) {d.confirmReview()}
-              .deskAction(primary:true).disabled(d.draft.trimmed.isEmpty || d.confirming)
-          }
-        } else if !d.confirming && !d.awaitingReview && !d.status.isEmpty {Text(d.status).font(.caption).foregroundStyle(.secondary)}
+        if showPicks {ReadingPicker(text:d.reviewText,choices:d.readingChoices,choose:d.chooseReading,undo:d.canUndoReading ? d.undoReading:nil,compact:true,maxRows:maxRows).disabled(d.confirming)}
+        if !changing && !d.confirming && !d.awaitingReview && !d.status.isEmpty {Text(d.status).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(d.status)}
       }
-    }.onChange(of:d.editing) {_,_ in compare=false}
-    .alert("放弃这次听写？", isPresented: $discard) {
-      Button("继续审阅", role: .cancel) {}
-      Button("放弃", role: .destructive) { d.discardReview() }
-    } message: {
-      Text("这次的文字和录音不会保存，也不会输入。")
-    }
-  }
-  private var candidates: some View {
-    ReadingPicker(text: d.reviewText, choices: d.readingChoices, choose: d.chooseReading,
-      undo: d.canUndoReading ? d.undoReading : nil).disabled(d.confirming)
+    }.onChange(of:d.lastID){_,_ in compare=true}
+      .alert("放弃这次听写？",isPresented:$discard){Button("继续审阅",role:.cancel){};Button("放弃",role:.destructive){d.discardReview()}} message:{Text("这次的文字和录音不会保存，也不会输入。")}
   }
 }
 
 struct ReadingPicker: View {
-  let text: String, choices: [ReadingChoice], choose: (ReadingChoice) -> Void, undo: (() -> Void)?
-  private struct Place: Hashable { let heard: String, left: String, right: String }
-  private var candidateRows: [(key: Place, value: [ReadingChoice])] {
-    var rows: [(key: Place, value: [ReadingChoice])] = []
-    for choice in choices where choice.applying(to: text) != nil {
-      let key = Place(heard: choice.heard, left: choice.left, right: choice.right)
-      if let i = rows.firstIndex(where: { $0.key == key }) { rows[i].value.append(choice) }
-      else { rows.append((key, [choice])) }
-    }
-    return rows
+  let text:String, choices:[ReadingChoice], choose:([ReadingChoice])->Void, undo:(()->Void)?
+  var compact=false
+  var maxRows=3
+  @LocalState private var multiple=false
+  @LocalState private var picked=Set<ReadingChoice>()
+  private struct Row: Identifiable { let id:Range<String.Index>; var values:[ReadingChoice] }
+  private var rows:[Row] {
+    var rows=[Row]()
+    for c in choices {
+      guard let r=c.range(in:text) else {continue}
+      if let i=rows.firstIndex(where:{$0.id==r}) {rows[i].values.append(c)} else {rows.append(Row(id:r,values:[c]))}
+    };return rows.sorted{$0.id.lowerBound<$1.id.lowerBound}
   }
-  @ViewBuilder private func wordButtons(_ choices: [ReadingChoice]) -> some View {
-    ForEach(choices) { choice in
-      Button(choice.word) { choose(choice) }
-        .deskAction().fixedSize().accessibilityLabel("把“" + choice.heard + "”替换为“" + choice.word + "”")
-        .help("只替换这里的“" + choice.heard + "”")
+  private func reset() {multiple=false;picked.removeAll()}
+  private func tap(_ c:ReadingChoice, at r:Range<String.Index>) {
+    guard multiple else {choose([c]);return}
+    if picked.remove(c) == nil {
+      picked=picked.filter{$0.range(in:text).map{!$0.overlaps(r)} == true};picked.insert(c)
     }
   }
-  @ViewBuilder var body: some View {
-    let rows = candidateRows
+  private func chip(_ c:ReadingChoice, at r:Range<String.Index>) -> some View {
+    let selected=picked.contains(c)
+    return Button { tap(c,at:r) } label: {
+      HStack(spacing:4) {
+        if multiple {Image(systemName:selected ? "checkmark.circle.fill" : "circle").accessibilityHidden(true)}
+        Text(c.word).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+      }.padding(.horizontal,8).frame(height:compact ? 24:26)
+        .background(Color.inkMint.opacity(selected ? 0.26 : 0.10),in:Capsule())
+    }.buttonStyle(.plain).keyCue().foregroundStyle(Color.inkMint)
+      .accessibilityLabel("把“"+c.heard+"”替换为“"+c.word+"”").accessibilityAddTraits(selected ? .isSelected : [])
+      .help(String(text[..<r.lowerBound].suffix(5))+c.heard+String(text[r.upperBound...].prefix(5))+" → "+c.word)
+  }
+  @ViewBuilder private func entries(_ rows:[Row]) -> some View {
+    Grid(alignment:.leading,horizontalSpacing:6,verticalSpacing:compact ? 3:5) {
+      ForEach(rows) { row in
+        GridRow {
+          Text(String(text[row.id])).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+          Image(systemName:"arrow.right").font(.caption2).foregroundStyle(.tertiary).accessibilityHidden(true)
+          ViewThatFits(in:.horizontal) {
+            HStack(spacing:4){ForEach(row.values){chip($0,at:row.id)}}.fixedSize()
+            VStack(alignment:.leading,spacing:3){ForEach(row.values){chip($0,at:row.id)}}
+          }
+        }
+      }
+    }.frame(maxWidth:.infinity,alignment:.leading)
+  }
+  @ViewBuilder var body:some View {
+    let rows=rows
     if !rows.isEmpty || undo != nil {
-      VStack(alignment: .leading, spacing: 5) {
-        HStack(spacing: 10) {
-          if !rows.isEmpty { Text("可选写法").font(.callout.weight(.medium)).foregroundStyle(.secondary) }
-          if let undo {
-            Button(action: undo) { Label("撤销替换", systemImage: "arrow.uturn.backward") }.deskAction()
-          }
-        }
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
-          ForEach(rows, id: \.key) { row in
-            GridRow {
-              Text(row.key.heard).font(.callout).foregroundStyle(.secondary)
-                .help(row.key.left + row.key.heard + row.key.right)
-              Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.tertiary).accessibilityHidden(true)
-              ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) { wordButtons(row.value) }.fixedSize()
-                VStack(alignment: .leading, spacing: 4) { wordButtons(row.value) }
-              }
+      VStack(alignment:.leading,spacing:compact ? 2:5) {
+        HStack(spacing:8) {
+          if !rows.isEmpty {Text("可选写法").foregroundStyle(.secondary)}
+          Spacer(minLength:2)
+          if multiple {
+            Button("取消",action:reset)
+            Button("替换 \(picked.count) 处") {let edits=choices.filter(picked.contains); reset();choose(edits)}.disabled(picked.isEmpty)
+          } else {
+            if rows.contains(where:{r in rows.contains(where:{!$0.id.overlaps(r.id)})}) {
+              Button("多选"){multiple=true}
             }
+            if let undo {Button("撤销替换",action:undo)}
           }
-        }
-      }.frame(maxWidth: .infinity, alignment: .leading)
+        }.buttonStyle(.borderless).frame(minHeight:compact ? 22:24)
+        if compact {if !rows.isEmpty {ScrollView(.vertical){entries(rows)}.frame(height:CGFloat(min(maxRows,choices.count))*30)}}
+        else {entries(rows)}
+      }.font(compact ? .system(size:12) : .callout).frame(maxWidth:.infinity,alignment:.leading)
+        .onChange(of:text){_,_ in reset()}.onChange(of:choices){_,_ in reset()}
     }
   }
 
