@@ -205,6 +205,7 @@ struct InsertOutcome {
   var keep: Bool
   var symbol: String
   var confirmed = false
+  var mayHaveReachedEditor = false
   var passage: InputTarget.Passage? = nil
   // A paste shortcut being posted is not an acknowledgement from the editor. Retry only
   // the read, never the write: delayed editors must not receive the transcript twice.
@@ -224,11 +225,11 @@ struct InsertOutcome {
   static let unavailable = Self(title: "未找到输入位置", keep: true, symbol: "text.cursor")
   static let clipboardBusy = Self(title: "剪贴板暂不可用", keep: true, symbol: "clipboard")
   // A posted key equivalent is not evidence that a recipient inserted the text.
-  static let handedOff = Self(title: "已交给原应用", keep: false, symbol: "text.cursor")
-  static let unconfirmed = Self(title: "请核对原输入框", keep: true, symbol: "text.magnifyingglass")
+  static let handedOff = Self(title: "已交给原应用", keep: false, symbol: "text.cursor", mayHaveReachedEditor: true)
+  static let unconfirmed = Self(title: "请核对原输入框", keep: true, symbol: "text.magnifyingglass", mayHaveReachedEditor: true)
   static let moved = Self(title: "光标已移动", keep: true, symbol: "cursorarrow")
   static let secure = Self(title: "受保护的输入框", keep: true, symbol: "lock")
-  static let inserted = Self(title: "已输入", keep: false, symbol: "checkmark", confirmed: true)
+  static let inserted = Self(title: "已输入", keep: false, symbol: "checkmark", confirmed: true, mayHaveReachedEditor: true)
 }
 
 // The owner is identified by Launch Services, never by inspecting the contents of a chat.
@@ -336,11 +337,15 @@ final class PasteLease {
 }
 protocol ReviewRecipient {
   var editable: Bool { get }
+  var acceptsReviewedInput: Bool { get }
   var retainedOutcome: InsertOutcome { get }
   func insert(_ text: String) -> InsertOutcome
   func insertReviewed(_ text: String, complete: @escaping (InsertOutcome) -> Void)
 }
-extension ReviewRecipient { var retainedOutcome: InsertOutcome { .available } }
+extension ReviewRecipient {
+  var retainedOutcome: InsertOutcome { .available }
+  var acceptsReviewedInput: Bool { editable }
+}
 struct InputTarget: ReviewRecipient {
   let pid: pid_t
   let element: AXUIElement?
@@ -359,7 +364,10 @@ struct InputTarget: ReviewRecipient {
     return selectionMarker != nil || fieldOnly
   }
   var protected: Bool { field == .secure }
-  var retainedOutcome: InsertOutcome { .unavailable }
+  var acceptsReviewedInput: Bool {
+    editable || (responder != nil && activity?.intact == true && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid)
+  }
+  var retainedOutcome: InsertOutcome { field == .composer && activity != nil && !acceptsReviewedInput ? .moved : .unavailable }
   private var responder: ResponderPaste?
   var acceptsLiveDictation: Bool { canInsertLive || (responder != nil && activity != nil) }
   var recordingNotice: String? {
@@ -389,13 +397,28 @@ struct InputTarget: ReviewRecipient {
     mutating func stopKey() {expectsStop=true}
     func permits(_ count:UInt32)->Bool {settled.map{count == $0 &+ (expectsStop ? 1 : 0)} ?? false}
   }
+  // Only the panel that actually received a left-down can account for that one click.
+  // Never rebase the counters: a prior click in the recipient must still invalidate the take.
+  struct ClickBudget {
+    struct Counts: Equatable { let left, right, other: UInt32 }
+    private(set) var expected: Counts
+    mutating func panelClick(_ current: Counts, event: TimeInterval, latest: TimeInterval) {
+      guard current.left == expected.left &+ 1, current.right == expected.right, current.other == expected.other,
+            abs(event - latest) < 0.025 else { return }
+      expected = current
+    }
+  }
   private final class Activity {
     private static func count(_ type:CGEventType)->UInt32 {CGEventSource.counterForEventType(.combinedSessionState,eventType:type)}
     private static var lastKey:TimeInterval {ProcessInfo.processInfo.systemUptime-CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.keyDown)}
-    private static var buttons:[UInt32] {[CGEventType.leftMouseDown,.rightMouseDown,.otherMouseDown].map(count)}
-    private let clicks=buttons
+    private static var buttons: ClickBudget.Counts { .init(left:count(.leftMouseDown),right:count(.rightMouseDown),other:count(.otherMouseDown)) }
+    private var clicks=ClickBudget(expected:buttons)
     private var valid=true, activation:NSObjectProtocol?, keys:KeyBudget
-    var intact:Bool {valid && Self.buttons==clicks && keys.permits(Self.count(.keyDown))}
+    var intact:Bool {valid && Self.buttons==clicks.expected && keys.permits(Self.count(.keyDown))}
+    func panelClick(at time:TimeInterval) {
+      let latest=ProcessInfo.processInfo.systemUptime-CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.leftMouseDown)
+      clicks.panelClick(Self.buttons,event:time,latest:latest)
+    }
     init(owner:pid_t,start:TimeInterval?) {
       keys=KeyBudget(count:Self.count(.keyDown),lastKey:Self.lastKey,start:start)
       activation=NSWorkspace.shared.notificationCenter.addObserver(forName:NSWorkspace.didActivateApplicationNotification,object:nil,queue:.main) { [weak self] note in
@@ -411,14 +434,19 @@ struct InputTarget: ReviewRecipient {
     deinit {stop()}
   }
   private var fieldOnly=false, unresolved=false, activity:Activity?, focusContainer:AXUIElement?
+  private var openingResponderFocus:AXUIElement?
   var waitingForEditor: Bool { unresolved }
   func resolveEditor()->Self? {
     guard unresolved, activity?.intact == true, let window,
           NSWorkspace.shared.frontmostApplication?.processIdentifier==pid, Access.insertText.granted else {return nil}
     var now=Self.focused(in:pid)
-    guard let w=now.window, CFEqual(w,window), activity?.intact == true else {return nil}
-    if now.fieldOnly {now.activity=activity}
     if now.protected {return now}
+    guard let w=now.window, CFEqual(w,window), activity?.intact == true else {return nil}
+    if let focus=openingResponderFocus {
+      guard let binding=now.responder, binding.began(in:window,at:focus) else {return nil}
+      now.activity=activity;binding.observe();return now
+    }
+    if now.fieldOnly {now.activity=activity}
     guard now.canInsertLive, let editor=now.element else {return nil}
     if let container=focusContainer, !CFEqual(container,window) {
       var node:AXUIElement?=editor
@@ -431,6 +459,7 @@ struct InputTarget: ReviewRecipient {
     return now
   }
   func noteStopKey() {activity?.stopKey()}
+  func notePanelClick(at time:TimeInterval) {activity?.panelClick(at:time)}
   func stopObserving() {activity?.stop()}
   fileprivate enum Document: Equatable {
     case file(Data), window(Data), web(AXUIElement,Data)
@@ -539,6 +568,10 @@ struct InputTarget: ReviewRecipient {
     case .ready(let binding):
       var target = Self(pid:pid,element:nil,window:binding.window,range:nil,field:.composer)
       target.responder = binding; return target
+    case let .opening(window,focus) where route == .responder:
+      var target=Self(pid:pid,element:nil,window:window,range:nil,field:.unknown)
+      target.unresolved=true; target.openingResponderFocus=focus; return target
+    case .opening: return original
     case .protected: return Self(pid:pid,element:nil,window:nil,range:nil,field:.secure)
     case .unavailable: return original
     }
@@ -680,7 +713,9 @@ struct InputTarget: ReviewRecipient {
   // A reviewed draft may return to its original app only on an explicit click. Recheck the same
   // window, editable element and selection after activation; a changed target keeps the draft local.
   func insertReviewed(_ text: String, complete: @escaping (InsertOutcome) -> Void) {
-    guard field != .composer else {complete(retainedOutcome); return}
+    // A nonactivating panel can confirm a draft in the still-focused chat, but cannot
+    // reacquire or choose a chat after the user has clicked or typed elsewhere.
+    if field == .composer { complete(insert(text)); return }
     guard Access.insertText.granted else {complete(.permission);return};guard editable else { complete(retainedOutcome); return }
     let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
     if front == pid { complete(write(text,live:false)); return }

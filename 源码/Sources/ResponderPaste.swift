@@ -6,7 +6,7 @@ import Carbon
 // Bind it at key-down. Only inspect focus metadata, never AXValue, selected text,
 // descendants, menu items or window titles in these applications.
 final class ResponderPaste {
-  enum Binding { case ready(ResponderPaste), protected, unavailable }
+  enum Binding { case ready(ResponderPaste), opening(window:AXUIElement, focus:AXUIElement), protected, unavailable }
   private struct Anchor {
     let window: AXUIElement, focus: AXUIElement, caret: CFRange?
     var privateSurface = false
@@ -16,10 +16,11 @@ final class ResponderPaste {
       return other.caret.map { $0.location == caret.location && $0.length == caret.length } == true
     }
   }
-  private enum Snapshot { case ready(Anchor), protected, unavailable }
+  private enum Snapshot { case ready(Anchor), opening(window:AXUIElement, focus:AXUIElement), protected, unavailable }
   private let owner: pid_t, app: AXUIElement, initial: Anchor
   private var used = false, moved = false, observer: AXObserver?
   var window: AXUIElement { initial.window }
+  func began(in window:AXUIElement, at focus:AXUIElement)->Bool { CFEqual(initial.window,window) && CFEqual(initial.focus,focus) }
   private init(_ pid: pid_t, _ application: AXUIElement, _ anchor: Anchor) {
     owner = pid; app = application; initial = anchor
   }
@@ -72,7 +73,9 @@ final class ResponderPaste {
     guard !nonEditors.contains(role) else { return .unavailable }
     let attributes = [kAXSelectedTextRangeAttribute, kAXIsEditableAttribute, "AXEditable"] as CFArray
     var reply: CFArray?
-    guard AXUIElementCopyMultipleAttributeValues(focus, attributes, [], &reply) == .success,
+    let response=AXUIElementCopyMultipleAttributeValues(focus, attributes, [], &reply)
+    if response == .cannotComplete {return .opening(window:window,focus:focus)}
+    guard response == .success,
           let v = reply as? [AnyObject], v.count == 3, v.allSatisfy(usable) else { return .unavailable }
     let flags = v[1...2].compactMap { ($0 as? NSNumber)?.boolValue }
     guard !flags.contains(false) else { return .unavailable }
@@ -145,7 +148,9 @@ final class ResponderPaste {
     var node = focus, focusRole = "", eligible = true
     for depth in 0..<40 {
       var reply: CFArray?
-      guard AXUIElementCopyMultipleAttributeValues(node, keys, [], &reply) == .success,
+      let response=AXUIElementCopyMultipleAttributeValues(node, keys, [], &reply)
+      if response == .cannotComplete {return .opening(window:window,focus:focus)}
+      guard response == .success,
             let v = reply as? [AnyObject], v.count == 8, let role = v[0] as? String,
             v[1...6].allSatisfy(usable) else { return .unavailable }
       let subrole = v[1] as? String ?? ""
@@ -169,6 +174,7 @@ final class ResponderPaste {
     let app = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(app, 0.18)
     switch snapshot(app, pid, privateComposer: privateComposer) {
     case .ready(let anchor): return .ready(ResponderPaste(pid, app, anchor))
+    case let .opening(window,focus): return .opening(window:window,focus:focus)
     case .protected: return .protected
     case .unavailable: return .unavailable
     }

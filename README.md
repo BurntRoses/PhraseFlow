@@ -4,7 +4,7 @@
 
 Mac 上的本地中英文听写。把光标放进输入框，按住**右 ⌘** 说话，松开完成听写。要连续说一段，短按开始，再按结束。不用打开主窗口。
 
-[下载 PhraseFlow.dmg](https://github.com/BurntRoses/shengru/releases/download/v1.0.0-build.26/PhraseFlow.dmg) · [版本说明](https://github.com/BurntRoses/shengru/releases/tag/v1.0.0-build.26) · [English](#english)
+[下载 PhraseFlow.dmg](https://github.com/BurntRoses/shengru/releases/download/v1.0.0-build.27/PhraseFlow.dmg) · [版本说明](https://github.com/BurntRoses/shengru/releases/tag/v1.0.0-build.27) · [English](#english)
 
 <img src="docs/frost.png" width="570" alt="如流听写悬浮窗，当前行清晰显示，上一行稍淡">
 
@@ -25,7 +25,9 @@ Mac 上的本地中英文听写。把光标放进输入框，按住**右 ⌘** �
 
 ## 悬浮窗
 
-默认青瓷磨砂。拖动顶部横条可改变位置，松开即记住。普通桌面避开程序坞，全屏时可贴近底边。「设置 → 悬浮窗」可调整宽度、通透度、动效和停留时间，或还原位置。听写结束后有可选写法时，会直接显示在悬浮窗；收起后也能从菜单栏再打开。
+默认青瓷磨砂。拖动顶部横条可改变位置，松开即记住。普通桌面避开程序坞，全屏时可贴近底边。「设置 → 悬浮窗」可调整宽度、通透度、动效和停留时间，或还原位置。没有修改建议时，输入后直接收起。有建议时，浮窗一直保留：点写法改词，点铅笔修改或追加文字，点「完成」收起。开始下一段听写也可以直接说。能核对原输入位置时，修改会同步到原处；原应用不提供回执时，面板会标明「仅改定稿」，不会重复粘贴。也可在「设置 → 听写」开启「输入前审阅」，在浮窗选好写法后点「确认并输入」。
+
+<img src="docs/suggestions.png" width="472" alt="听写浮窗：两行正文下方可直接改词，点完成后收起">
 
 | 磨砂（默认） | 液态玻璃（macOS 26+） | 不透明 |
 | :---: | :---: | :---: |
@@ -53,7 +55,7 @@ Mac 上的本地中英文听写。把光标放进输入框，按住**右 ⌘** �
 也可以用终端安装，完成后会自动打开。已经安装时，只打开已有的如流：
 
 ```sh
-git clone --depth 1 --branch v1.0.0-build.26 https://github.com/BurntRoses/shengru.git PhraseFlow
+git clone --depth 1 --branch v1.0.0-build.27 https://github.com/BurntRoses/shengru.git PhraseFlow
 bash PhraseFlow/install.sh
 ```
 
@@ -72,8 +74,8 @@ bash PhraseFlow/install.sh
 
 **PhraseFlow is offline Chinese and English dictation for Mac.** Hold **Right Command** to dictate; releasing it inserts the text into the focused input field. Messages are never sent automatically. For a longer passage, tap once to start and again to finish. The menu bar and floating transcript work without the main window.
 
-Long passages use a two-line panel; scroll up to read without losing your place. A pause alone does not start a new paragraph. Edit a finished passage from the menu bar or history. The first transcript uses local sentence context to resolve well-supported homophones. Replay the audio to check uncertain words, then click one spelling or select several changes and apply them together. Choices are available in the floating panel and can be undone. Manually added names inform the first transcript. Confirmed edits enter your local vocabulary, and frequently used words rise to the top. The frosted panel remembers its position and can sit near the bottom edge in full screen. One balanced model is bundled; four others are optional downloads. Dictation, recordings and personal vocabulary stay on your Mac.
+Long passages use a two-line panel; scroll up to read without losing your place. A pause alone does not start a new paragraph. Edit a finished passage from the menu bar or history. The first transcript uses local sentence context to resolve well-supported homophones. Replay the audio to check uncertain words, then click one spelling or select several changes and apply them together. When there are suggestions, the panel stays open until you choose Done or start the next dictation. Click a spelling to replace it, or use the pencil to edit and append text. Changes sync back only when the original passage can be verified; otherwise they stay in PhraseFlow without a second paste. Manually added names inform the first transcript. Confirmed edits enter your local vocabulary, and frequently used words rise to the top. The frosted panel remembers its position and can sit near the bottom edge in full screen. One balanced model is bundled; four others are optional downloads. Dictation, recordings and personal vocabulary stay on your Mac.
 
-[Download PhraseFlow 1.0.0](https://github.com/BurntRoses/shengru/releases/download/v1.0.0-build.26/PhraseFlow.dmg). Open the disk image, double-click **如流**, then choose **安装并打开** (Install and Open). The installed app opens the first-run guide. The terminal installer also opens the app when it finishes. For macOS 14+ on Apple silicon and Intel; interface in Simplified Chinese. **This pre-release is not Apple-notarized.** See [Apple’s first-launch guidance](https://support.apple.com/en-us/102445).
+[Download PhraseFlow 1.0.0](https://github.com/BurntRoses/shengru/releases/download/v1.0.0-build.27/PhraseFlow.dmg). Open the disk image, double-click **如流**, then choose **安装并打开** (Install and Open). The installed app opens the first-run guide. The terminal installer also opens the app when it finishes. For macOS 14+ on Apple silicon and Intel; interface in Simplified Chinese. **This pre-release is not Apple-notarized.** See [Apple’s first-launch guidance](https://support.apple.com/en-us/102445).
 
 [构建脚本 / Build script](源码/构建.command) · [第三方许可 / Notices](源码/Resources/Licenses)

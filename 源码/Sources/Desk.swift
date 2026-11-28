@@ -54,7 +54,7 @@ final class Desk: ObservableObject {
   @Published var icon = "checkmark"
   @MainActor lazy var updates = AppUpdates(self)
   var restartingForUpdate = false
-  var allowsUpdateRestart: Bool { !recordingBusy && !awaitingReview && !editing && historyDraft == nil && !confirming && rehearing?.stage != .working && models.installing == nil }
+  var allowsUpdateRestart: Bool { !recordingBusy && !awaitingReview && !editing && !holdingSuggestions && historyDraft == nil && !confirming && rehearing?.stage != .working && models.installing == nil }
   func restorePanel() { options.appearance = CapsuleAppearance() }
   @Published var previewing = false {
     didSet {
@@ -104,6 +104,13 @@ final class Desk: ObservableObject {
   private let draftBuffer = DraftBuffer()
   var draft: String { get { draftBuffer.text } set { draftBuffer.text=newValue } }
   @Published private(set) var readingChoices: [ReadingChoice] = []
+  // A follow-up belongs to one take, not to a pause, hover or delivery receipt. Keep its
+  // undo and Done actions in place after the last choice until the user leaves the take.
+  private var followUpID: UUID?
+  private var mayHaveDelivered = false, hoveringPanel = false
+  private struct PendingPicks { let id:UUID, text:String; var choices:[ReadingChoice] }
+  @Published private var pendingPicks:PendingPicks?
+  var waitingChoices:Set<ReadingChoice> {Set(pendingPicks?.choices ?? [])}
   private struct Evidence {let words:[String], rules:[Term]}
   private struct ReadingEdit {
     let id: UUID, from: String, to: String, inDraft: Bool, choices: [ReadingChoice]
@@ -166,6 +173,7 @@ final class Desk: ObservableObject {
   @Published var message = ""
   @Published var playing: UUID?
   var onChange: (() -> Void)?, openPage: ((Page) -> Void)?, onMenu: (() -> Void)?
+  var focusPanelEditor: (() -> Void)?
   var openGuide: (() -> Void)?, uninstall: (() -> Void)?
   private var noSpeechTimer:DispatchWorkItem?, tailTimer:DispatchWorkItem?
   private var skipDelivery = false, afterStop: (() -> Void)?
@@ -343,6 +351,10 @@ final class Desk: ObservableObject {
   func toggle() {
     if phase == .listen { end(cancel: false) } else if phase != .finish { begin(held: false) }
   }
+  func notePanelClick(at time:TimeInterval) {
+    if phase == .listen { target?.notePanelClick(at:time) }
+    else if awaitingReview, let recipient=heldReview?.target as? InputTarget { recipient.notePanelClick(at:time) }
+  }
   var deliveryHint:String? {
     guard phase == .listen, let target else { return nil }
     if runOptions.reviewFirst {return "先审阅"}
@@ -379,7 +391,7 @@ final class Desk: ObservableObject {
     }
     let start:TimeInterval?
     if activeTrigger.registered, case let .start(t)=press {start=t} else {start=nil}
-    target = InputTarget.capture(prepare:options.autoInsert,trackLive:options.autoInsert && !options.reviewFirst,startKey:start)
+    target = InputTarget.capture(prepare:options.autoInsert,trackLive:options.autoInsert,startKey:start)
     if let reason = target?.recordingNotice {
       target = nil
       notice(reason)
@@ -397,6 +409,7 @@ final class Desk: ObservableObject {
     screen = target?.displayArea ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }?.frame
     let id = UUID()
     session = id
+    followUpID=nil;pendingPicks=nil
     skipDelivery = false
     tag = id
     clearCopyFeedback()
@@ -418,7 +431,7 @@ final class Desk: ObservableObject {
     needsCopy = false
     showEdits = false
     phase = .listen
-    if options.autoInsert && !options.reviewFirst, target?.waitingForEditor==true {bindOpeningEditor(id,attempt:0)}
+    if options.autoInsert, target?.waitingForEditor==true {bindOpeningEditor(id,attempt:0)}
     firstWordsAt = nil; lastSoundAt = -.infinity; armNoSpeech(id)
     status = ""
     let saved =
@@ -525,6 +538,7 @@ final class Desk: ObservableObject {
     _ heard: Heard, text final: String, id: UUID, options opts: Options,
     target to: ReviewRecipient?, conversation context: UUID?, destination: String
   ) {
+    pending?.cancel(); followUpID=nil; pendingPicks=nil
     guard Self.hasWords(final) else {
       if let u = heard.audio { try? FileManager.default.removeItem(at: u) }
       previewing=false; phase = .idle; status=""; stable=""; tail=""; needsCopy=false; showEdits=false; onChange?(); onMenu?()
@@ -541,7 +555,9 @@ final class Desk: ObservableObject {
     self.stable = final
     self.tail = ""
     self.seconds = heard.seconds
-    self.readingChoices = heard.choices; self.readingEdit = nil
+    self.readingChoices = heard.choices.filter { $0.range(in:final) != nil }; self.readingEdit = nil
+    self.mayHaveDelivered=false
+    if !readingChoices.isEmpty {followUpID=id}
     self.learningBase=final; self.draft = final
     self.insertedEarlier = false
     if opts.reviewFirst {
@@ -570,7 +586,7 @@ final class Desk: ObservableObject {
     do {
       try lib.record(
         text, audio: entry.heard.audio, seconds: entry.heard.seconds, options: keep, id: entry.id,
-        conversation: group, incompleteAudio: entry.heard.audioError, choices: readingChoices)
+        conversation: group, incompleteAudio: entry.heard.audioError, choices: readingChoices.filter{$0.range(in:text) != nil})
       rows = lib.records
       if keep.keepText && entry.options.collectFrequent {
         collect(text,id:entry.id,heard:entry.heard.raw,editedFrom:awaitingReview ? learningBase : nil)
@@ -588,7 +604,8 @@ final class Desk: ObservableObject {
     tag = id
     if out.readBack != nil {
       let revision=lastID,text=last
-      phase = .finish; confirming=true; showEdits=false; needsCopy=false; onChange?()
+      phase = followUpID == nil ? .finish : .result; confirming=true; showEdits=false; needsCopy=false
+      status="正在核对输入"; icon="text.cursor"; onChange?()
       out.resolved { [weak self] receipt in
         guard let self,self.tag==id else {return}; self.confirming=false
         guard self.lastID==revision,self.last==text else {return}; self.presentResult(receipt,id:id)
@@ -598,15 +615,26 @@ final class Desk: ObservableObject {
     icon = out.symbol
     needsCopy = out.keep
     insertedEarlier = out.confirmed
+    mayHaveDelivered = out.mayHaveReachedEditor
     delivered = out.passage.flatMap { passage in lastID.map { ($0, passage) } }
     showEdits = false
-    phase = out.keep || !readingChoices.isEmpty ? .result : .idle
+    phase = out.keep || hasApplicableChoices ? .result : .idle
+    if phase == .result && hasApplicableChoices {followUpID=lastID}
     onChange?(); onMenu?()
     if phase == .result {hide(in:resultDwell)} else {pending?.cancel()}
+    flushPicks()
   }
-  var panelOffers:Bool {phase == .result && !panelEditing && !readingChoices.isEmpty && readingChoices.contains{$0.range(in:reviewText) != nil}}
-  func showLastChoices() {guard !recordingBusy,!confirming,!editing,!readingChoices.isEmpty else{return};if rehearing?.stage == .working{return};rehearing=nil;phase = .result;screen=NSScreen.screens.first{$0.frame.contains(NSEvent.mouseLocation)}?.frame;onChange?();hide(in:resultDwell)}
-  var resultDwell:Double { panelOffers ? max(8,options.appearance.hideDelay):needsCopy && !copied ? max(10,options.appearance.hideDelay) : options.appearance.hideDelay }
+  private var hasApplicableChoices:Bool {readingChoices.contains{$0.range(in:reviewText) != nil}}
+  var panelOffers:Bool {phase == .result && !panelEditing && hasApplicableChoices}
+  var holdingSuggestions:Bool {phase == .result && followUpID != nil && followUpID == lastID}
+  var canReopenChoices:Bool {!recordingBusy && !confirming && !editing && (hasApplicableChoices || canUndoReading)}
+  var onlyRevisesDraft:Bool { !awaitingReview && mayHaveDelivered && delivered == nil && !confirming }
+  func showLastChoices() {
+    guard canReopenChoices,rehearing?.stage != .working else{return}
+    pending?.cancel(); rehearing=nil; previewing=false; followUpID=lastID; phase = .result
+    screen=NSScreen.screens.first{$0.frame.contains(NSEvent.mouseLocation)}?.frame; onChange?()
+  }
+  var resultDwell:Double { needsCopy && !copied ? max(10,options.appearance.hideDelay) : options.appearance.hideDelay }
   private func flashReview(_ id:UUID) {
     showEdits = options.appearance.review && options.appearance.animate && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && raw != last
     if showEdits {
@@ -619,7 +647,7 @@ final class Desk: ObservableObject {
   }
   var canSendReviewed: Bool {
     awaitingReview && options.autoInsert && heldReview?.options.autoInsert == true
-      && heldReview?.target?.editable == true && allowInsert
+      && heldReview?.target?.acceptsReviewedInput == true && allowInsert
   }
   func editLast(open: Bool = true, inPanel:Bool = false) {
     guard !recordingBusy, !confirming, !last.isEmpty else { return }
@@ -631,6 +659,10 @@ final class Desk: ObservableObject {
     showEdits = false
     editing = true
     if open { openPage?(.dictate) }; onChange?()
+  }
+  func editPanelResult() {
+    editLast(open:false,inPanel:true)
+    if panelEditing {focusPanelEditor?()}
   }
   func cancelEdit() {
     guard !confirming else { return }
@@ -664,10 +696,10 @@ final class Desk: ObservableObject {
       let to=canSendReviewed ? entry.target : nil
       guard store(entry,text:text) else {return}
       rememberChange(learningBase,text,record:id,picked:readingTrail.filter{$0.id==id && $0.inDraft}.flatMap(\.picked)); heldReview=nil; awaitingReview=false; editing=false;panelEditing=false
-      readingChoices=readingChoices.filter{$0.applying(to:text) != nil};readingEdit=nil;draft=text;last=text;stable=text;tail="";showEdits=false
+      readingChoices=readingChoices.filter{$0.range(in:text) != nil};followUpID=readingChoices.isEmpty ? nil : id;readingEdit=nil;draft=text;last=text;stable=text;tail="";showEdits=false
       onChange?()
-      if let to { confirming=true; to.insertReviewed(text) { [weak self] out in self?.confirming=false;self?.presentResult(out,id:UUID()) } }
-      else {presentResult(entry.target?.retainedOutcome ?? .available,id:UUID())}
+      if let to { confirming=true; to.insertReviewed(text) { [weak self] out in guard let self,self.lastID==id else{return};self.confirming=false;self.presentResult(out,id:id) } }
+      else {presentResult(entry.target?.retainedOutcome ?? .available,id:id)}
     } else {
       // Release the panel's keyboard focus before attempting the original editor. Only a verified
       // insertion receipt may replace text; changing an older history entry never writes outside the app.
@@ -723,21 +755,35 @@ final class Desk: ObservableObject {
   }
   private func updateReplayNotice(_ id:UUID, _ note:String) {
     guard let r=rehearing,r.recordID==id,r.stage != .working else {return}
-    let tracksSource = r.origin == .dictate && insertedEarlier && !r.forDraft
+    let tracksSource = r.origin == .dictate && mayHaveDelivered && !r.forDraft
     r.done(tracksSource ? (confirming ? "正在核对原处" : status) : note)
   }
   func chooseReading(_ choices: [ReadingChoice]) {
-    guard !recordingBusy, !confirming, let id=lastID,
+    guard !recordingBusy, let id=lastID,
       let edit=ReadingEdits.apply(choices,in:reviewText,pool:readingChoices) else {return}
+    if confirming {
+      // Readers may acknowledge a write later. Coalesce additional taps against this
+      // exact revision, without issuing concurrent writes or repasting the transcript.
+      guard phase == .result,!editing,!awaitingReview else{return}
+      let ranges=choices.compactMap{$0.range(in:reviewText)}
+      let prior=pendingPicks.flatMap{$0.id==id && $0.text==reviewText ? $0.choices:nil} ?? []
+      let separate=prior.filter{c in c.range(in:reviewText).map{r in !ranges.contains{$0.overlaps(r)}} ?? false}
+      pendingPicks=PendingPicks(id:id,text:reviewText,choices:separate+choices);return
+    }
     let e=ReadingEdit(id:id,from:reviewText,to:edit.text,inDraft:editing || awaitingReview,choices:readingChoices)
     var vote=e;vote.picked=choices;if !e.inDraft {vote.previous=evidence(id)}
     if setReading(edit.text,id:id,inDraft:e.inDraft,pool:edit.remaining,from:.dictate) {
-      if !e.inDraft {rememberChange(e.from,edit.text,record:id,picked:choices)};readingEdit=vote; updateReplayNotice(id,"已替换写法")
+      if !e.inDraft {rememberChange(e.from,edit.text,record:id,picked:choices)};readingEdit=vote; updateReplayNotice(id,"已替换写法");onChange?();onMenu?()
     }
+  }
+  private func flushPicks() {
+    guard !confirming, let picks=pendingPicks else{return};pendingPicks=nil
+    guard phase == .result,lastID==picks.id,reviewText==picks.text,!editing,!awaitingReview else{return}
+    chooseReading(picks.choices)
   }
   func undoReading() {
     guard canUndoReading, let e = readingEdit, setReading(e.from, id: e.id, inDraft: e.inDraft, pool: e.choices, from: .dictate) else { return }
-    undoEvidence(e);readingChoices = e.choices; _=readingTrail.popLast(); updateReplayNotice(e.id,"已撤销上次替换")
+    undoEvidence(e);readingChoices = e.choices; _=readingTrail.popLast(); updateReplayNotice(e.id,"已撤销上次替换");onChange?();onMenu?()
   }
   func canPickHistory(_ id: UUID) -> Bool {
     !recordingBusy && !confirming && historyDraft == nil && !(id == lastID && (editing || awaitingReview))
@@ -767,14 +813,14 @@ final class Desk: ObservableObject {
       readingChoices = pool.filter { $0.applying(to:text) != nil }
     } else {
       if let prior = rows.first(where: { $0.id == id })?.text {
-        do { try lib.revise(id, text: text, choices: pool); rows = lib.records }
+        do { try lib.revise(id, text: text, choices: pool.filter{$0.range(in:text) != nil}); rows = lib.records }
         catch { message = "历史文字未能保存，定稿未变。"; return false }
         if options.collectFrequent { collect(text,id:id,editedFrom:manual ? prior : nil) }
       }
       guard id == lastID else { return true }
       let receipt=delivered,original=last
       delivered=nil;last=text;draft=text;stable=text;tail="";needsCopy=true
-      status=insertedEarlier ? "已更新定稿，原处文字未变" : "已更新定稿"
+      status=mayHaveDelivered ? "仅更新了如流定稿" : "已更新定稿"
       if origin == .dictate, manual || phase == .result || page == .dictate || capsuleReplay?.recordID == id,options.autoInsert,allowInsert,
         let sent=receipt,sent.id==id,sent.passage.covers(original) {
         confirming=true;status="正在核对原处"
@@ -788,6 +834,7 @@ final class Desk: ObservableObject {
           }
           if let r=self.rehearing,r.recordID==id,r.stage != .working,r.origin == .dictate {r.done(self.status)}
           self.onChange?();self.onMenu?();if self.phase == .result && !self.editing {self.hide(in:self.resultDwell)}
+          if self.pendingPicks != nil {DispatchQueue.main.async { [weak self] in self?.flushPicks() }}
         }
       }
       readingChoices = pool.filter { $0.applying(to: text) != nil }
@@ -802,6 +849,7 @@ final class Desk: ObservableObject {
   }
   func notice(_ text: String) {
     pending?.cancel()
+    followUpID=nil
     tag = UUID()
     status = text
     phase = .notice
@@ -814,21 +862,28 @@ final class Desk: ObservableObject {
     onMenu?()
     hide(in: 3.5)
   }
+  private var mayAutoHide: Bool {
+    if phase == .notice {return true}
+    return phase == .result && !holdingSuggestions && !panelOffers && !hoveringPanel && !editing && !awaitingReview && !confirming && capsuleReplay == nil
+  }
   private func hide(in time: Double) {
-    let t = tag
     pending?.cancel()
-    let item = DispatchWorkItem { [weak self] in if self?.tag == t && self?.editing == false && self?.awaitingReview == false && self?.confirming == false && self?.capsuleReplay == nil { self?.dismiss() } }
+    guard mayAutoHide else {pending=nil;return}
+    let t = tag
+    let item = DispatchWorkItem { [weak self] in
+      guard let self,self.tag==t,self.mayAutoHide else {return};self.dismiss()
+    }
     pending = item
     DispatchQueue.main.asyncAfter(deadline: .now() + time, execute: item)
   }
   func hoverResult(_ inside: Bool) {
-    guard phase == .result, capsuleReplay == nil, !editing, !awaitingReview, !confirming else { return }
-    pending?.cancel()
-    if !inside { hide(in: resultDwell) }
+    hoveringPanel=inside
+    if phase == .result {hide(in:resultDwell)}
   }
   func dismiss() {
     guard phase != .listen && phase != .finish, !editing, !awaitingReview, !confirming else { return }
     pending?.cancel()
+    followUpID=nil; pendingPicks=nil; hoveringPanel=false
     phase = .idle
     if rehearing?.inCapsule == true { rehearing=nil }
     onChange?()
@@ -1041,7 +1096,7 @@ extension Desk {
       guard setReading(result.text,id:id,inDraft:r.forDraft,pool:pool,from:r.origin) else {r.fail("修改未保存，原稿不变。"); return}
       if r.forDraft {learningBase=result.text}
       readingEdit=ReadingEdit(id:id,from:r.original,to:result.text,inDraft:r.forDraft,choices:before)
-      r.done(r.forDraft ? "已校正审阅稿，尚未输入" : r.origin == .history ? "已校正这条记录" : (insertedEarlier ? status : "已校正本次定稿"))
+      r.done(r.forDraft ? "已校正审阅稿，尚未输入" : r.origin == .history ? "已校正这条记录" : (mayHaveDelivered ? status : "已校正本次定稿"))
     } else {
       if !r.forDraft, row?.text != nil, pool != (row?.choices ?? []) {
         do { try lib.revise(id,text:r.original,choices:pool); rows=lib.records } catch { r.fail("可选写法未能保存。"); return }

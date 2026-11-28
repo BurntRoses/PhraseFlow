@@ -55,15 +55,20 @@ struct ReadingPicker: View {
   let text:String, choices:[ReadingChoice], choose:([ReadingChoice])->Void, undo:(()->Void)?
   var compact=false
   var maxRows=3
+  var heading="可选写法"
+  var waiting=Set<ReadingChoice>()
   @LocalState private var multiple=false
   @LocalState private var picked=Set<ReadingChoice>()
   private struct Row: Identifiable { let id:Range<String.Index>; var values:[ReadingChoice] }
-  private var rows:[Row] {
+  private static func groups(_ choices:[ReadingChoice],in text:String)->[Row] {
     var rows=[Row]()
     for c in choices {
       guard let r=c.range(in:text) else {continue}
       if let i=rows.firstIndex(where:{$0.id==r}) {rows[i].values.append(c)} else {rows.append(Row(id:r,values:[c]))}
     };return rows.sorted{$0.id.lowerBound<$1.id.lowerBound}
+  }
+  static func compactHeight(_ choices:[ReadingChoice],in text:String,maxRows:Int)->CGFloat {
+    24 + CGFloat(min(maxRows,groups(choices,in:text).count))*30
   }
   private func reset() {multiple=false;picked.removeAll()}
   private func tap(_ c:ReadingChoice, at r:Range<String.Index>) {
@@ -76,12 +81,14 @@ struct ReadingPicker: View {
     let selected=picked.contains(c)
     return Button { tap(c,at:r) } label: {
       HStack(spacing:4) {
-        if multiple {Image(systemName:selected ? "checkmark.circle.fill" : "circle").accessibilityHidden(true)}
+        if waiting.contains(c) {Image(systemName:"clock").accessibilityHidden(true)}
+        else if multiple {Image(systemName:selected ? "checkmark.circle.fill" : "circle").accessibilityHidden(true)}
         Text(c.word).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
       }.padding(.horizontal,8).frame(height:compact ? 24:26)
         .background(Color.inkMint.opacity(selected ? 0.26 : 0.10),in:Capsule())
     }.buttonStyle(.plain).keyCue().foregroundStyle(Color.inkMint)
       .accessibilityLabel("把“"+c.heard+"”替换为“"+c.word+"”").accessibilityAddTraits(selected ? .isSelected : [])
+      .accessibilityValue(waiting.contains(c) ? "待应用" : "")
       .help(String(text[..<r.lowerBound].suffix(5))+c.heard+String(text[r.upperBound...].prefix(5))+" → "+c.word)
   }
   @ViewBuilder private func entries(_ rows:[Row]) -> some View {
@@ -92,18 +99,20 @@ struct ReadingPicker: View {
           Image(systemName:"arrow.right").font(.caption2).foregroundStyle(.tertiary).accessibilityHidden(true)
           ViewThatFits(in:.horizontal) {
             HStack(spacing:4){ForEach(row.values){chip($0,at:row.id)}}.fixedSize()
-            VStack(alignment:.leading,spacing:3){ForEach(row.values){chip($0,at:row.id)}}
+            if compact {
+              ScrollView(.horizontal) { HStack(spacing:4){ForEach(row.values){chip($0,at:row.id)}}.fixedSize() }.frame(height:28)
+            } else { VStack(alignment:.leading,spacing:3){ForEach(row.values){chip($0,at:row.id)}} }
           }
         }
       }
     }.frame(maxWidth:.infinity,alignment:.leading)
   }
   @ViewBuilder var body:some View {
-    let rows=rows
+    let rows=Self.groups(choices,in:text)
     if !rows.isEmpty || undo != nil {
       VStack(alignment:.leading,spacing:compact ? 2:5) {
         HStack(spacing:8) {
-          if !rows.isEmpty {Text("可选写法").foregroundStyle(.secondary)}
+          if !rows.isEmpty {Text(heading).foregroundStyle(.secondary).lineLimit(1)}
           Spacer(minLength:2)
           if multiple {
             Button("取消",action:reset)
@@ -115,7 +124,7 @@ struct ReadingPicker: View {
             if let undo {Button("撤销替换",action:undo)}
           }
         }.buttonStyle(.borderless).frame(minHeight:compact ? 22:24)
-        if compact {if !rows.isEmpty {ScrollView(.vertical){entries(rows)}.frame(height:CGFloat(min(maxRows,choices.count))*30)}}
+        if compact {if !rows.isEmpty {ScrollView(.vertical){entries(rows)}.frame(height:CGFloat(min(maxRows,rows.count))*30)}}
         else {entries(rows)}
       }.font(compact ? .system(size:12) : .callout).frame(maxWidth:.infinity,alignment:.leading)
         .onChange(of:text){_,_ in reset()}.onChange(of:choices){_,_ in reset()}
