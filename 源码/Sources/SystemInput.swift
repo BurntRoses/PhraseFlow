@@ -340,9 +340,11 @@ protocol ReviewRecipient {
   var acceptsReviewedInput: Bool { get }
   var retainedOutcome: InsertOutcome { get }
   func insert(_ text: String) -> InsertOutcome
+  func insertLive(_ text:String, complete:@escaping(InsertOutcome)->Void)
   func insertReviewed(_ text: String, complete: @escaping (InsertOutcome) -> Void)
 }
 extension ReviewRecipient {
+  func insertLive(_ text:String, complete:@escaping(InsertOutcome)->Void) {complete(insert(text))}
   var retainedOutcome: InsertOutcome { .available }
   var acceptsReviewedInput: Bool { editable }
 }
@@ -365,7 +367,7 @@ struct InputTarget: ReviewRecipient {
   }
   var protected: Bool { field == .secure }
   var acceptsReviewedInput: Bool {
-    editable || ((responder != nil || fieldOnly) && activity?.intact == true && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid)
+    editable || ((responder != nil || fieldOnly) && responderIntact && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid)
   }
   var retainedOutcome: InsertOutcome { field == .composer && activity != nil && !acceptsReviewedInput ? .moved : .unavailable }
   private var responder: ResponderPaste?
@@ -438,20 +440,24 @@ struct InputTarget: ReviewRecipient {
   }
   private var fieldOnly=false, unresolved=false, activity:Activity?, focusContainer:AXUIElement?
   private var openingResponderFocus:AXUIElement?
+  private var openingWindowID:CGWindowID?, boundAt=ProcessInfo.processInfo.systemUptime
   var waitingForEditor: Bool { unresolved }
   func resolveEditor()->Self? {
-    guard unresolved, activity?.intact == true, let window,
+    guard unresolved, ProcessInfo.processInfo.systemUptime-boundAt<2.5, activity?.intact == true,
           NSWorkspace.shared.frontmostApplication?.processIdentifier==pid, Access.insertText.granted else {return nil}
     var now=Self.focused(in:pid)
     if now.protected {return now}
-    guard let w=now.window, CFEqual(w,window), activity?.intact == true else {return nil}
-    if let focus=openingResponderFocus {
+    guard let w=now.window,activity?.intact==true else {return nil}
+    if let window {guard CFEqual(w,window) else {return nil}}
+    else {guard let id=openingWindowID, Self.foregroundWindowID(pid,matching:w)==id,now.range?.length==0 else {return nil}}
+    if let focus=openingResponderFocus, let window {
       guard let binding=now.responder, binding.began(in:window,at:focus) else {return nil}
       now.activity=activity;binding.observe();return now
     }
     now.activity=activity
-    guard now.canInsertLive, let editor=now.element else {return nil}
-    if let container=focusContainer, !CFEqual(container,window) {
+    guard now.canInsertLive, let editor=now.element,now.range?.length ?? 0 == 0 else {return nil}
+    if let first=element {guard CFEqual(first,editor),sameEditor(as:now) else{return nil}}
+    if let container=focusContainer, !CFEqual(container,w) {
       var node:AXUIElement?=editor
       for _ in 0..<64 {
         guard let n=node else {return nil}; if CFEqual(n,container) {return now}
@@ -463,7 +469,7 @@ struct InputTarget: ReviewRecipient {
   }
   func noteStopKey() {activity?.stopKey()}
   func notePanelInput(_ kind:PanelInput, at time:TimeInterval) {
-    activity?.received(kind,at:time);responder?.notePanelInteraction()
+    activity?.received(kind,at:time)
   }
   func stopObserving() {activity?.stop()}
   fileprivate enum Document: Equatable {
@@ -478,15 +484,18 @@ struct InputTarget: ReviewRecipient {
   private var inWebEditor:Bool {webArea != nil}
   private static func stamp(_ text:String)->Data {Data(SHA256.hash(data:Data(text.utf8)))}
   // AX screen coordinates start at the top left of the primary display; AppKit starts at the bottom left.
+  var fullScreenDisplay:NSRect? {
+    guard let window, (Self.attr(window,"AXFullScreen") as? NSNumber)?.boolValue == true else {return nil};return displayArea
+  }
   var displayArea:NSRect? {
-    guard let window,let p=Self.attr(window,kAXPositionAttribute),let s=Self.attr(window,kAXSizeAttribute),
-      CFGetTypeID(p)==AXValueGetTypeID(),CFGetTypeID(s)==AXValueGetTypeID(),let primary=NSScreen.screens.first else {return nil}
+    window.flatMap{Self.windowRect($0)}.flatMap{PanelSpace.display(for:$0)}?.frame
+  }
+  private static func windowRect(_ window:AXUIElement)->CGRect? {
+    guard let p=attr(window,kAXPositionAttribute),let s=attr(window,kAXSizeAttribute),
+          CFGetTypeID(p)==AXValueGetTypeID(),CFGetTypeID(s)==AXValueGetTypeID() else{return nil}
     var origin=CGPoint.zero,size=CGSize.zero
-    guard AXValueGetValue(p as! AXValue,.cgPoint,&origin),AXValueGetValue(s as! AXValue,.cgSize,&size) else {return nil}
-    let rect=CGRect(x:origin.x,y:primary.frame.maxY-origin.y-size.height,width:size.width,height:size.height)
-    return NSScreen.screens.compactMap { screen -> (NSScreen,CGFloat)? in
-      let overlap=rect.intersection(screen.frame); return overlap.isEmpty ? nil : (screen,overlap.width*overlap.height)
-    }.max(by:{$0.1<$1.1})?.0.frame
+    guard AXValueGetValue(p as! AXValue,.cgPoint,&origin),AXValueGetValue(s as! AXValue,.cgSize,&size),size.width>0,size.height>0 else{return nil}
+    return CGRect(origin:origin,size:size)
   }
   var appName:String? { NSRunningApplication(processIdentifier:pid)?.localizedName }
   private static func attr(_ e: AXUIElement, _ name: String) -> CFTypeRef? {
@@ -552,8 +561,26 @@ struct InputTarget: ReviewRecipient {
       if prepare {prepareEditor(app)}; return inspectEditor(in:app.processIdentifier)
     }
     if trackLive {
+      // During a full-screen/Chromium transition AX may not have a window yet. Keep only
+      // the foreground window's identity, briefly; never relocate a draft at delivery.
+      if prepare, target.field == .unknown, target.window == nil, Access.insertText.granted,
+         InputRouting.route(app.bundleIdentifier) == .editor, !IsSecureEventInputEnabled(),
+         let id=foregroundWindowID(app.processIdentifier) {target.unresolved=true;target.openingWindowID=id}
       target.activity=guardAtPress;target.responder?.observe()
     };return target
+  }
+  private static func foregroundWindowID(_ pid:pid_t,matching fieldWindow:AXUIElement?=nil)->CGWindowID? {
+    let rows=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],0) as? [[String:Any]] ?? []
+    let appWindows=rows.filter { ($0[kCGWindowOwnerPID as String] as? pid_t)==pid && ($0[kCGWindowLayer as String] as? Int)==0 && ($0[kCGWindowAlpha as String] as? Double ?? 1)>0 }
+    guard let top=appWindows.first,let id=top[kCGWindowNumber as String] as? CGWindowID else{return nil}
+    if let fieldWindow {
+      guard let field=windowRect(fieldWindow) else{return nil}
+      let matching=appWindows.filter { w in
+        guard let box=w[kCGWindowBounds as String] as? NSDictionary, let f=CGRect(dictionaryRepresentation:box) else{return false}
+        return abs(f.minX-field.minX)<2 && abs(f.minY-field.minY)<2 && abs(f.width-field.width)<2 && abs(f.height-field.height)<2
+      }
+      guard matching.count==1,matching[0][kCGWindowNumber as String] as? CGWindowID==id else{return nil}
+    };return id
   }
   fileprivate static func focused(in pid: pid_t) -> Self {
     routedTarget(pid:pid, identifier:NSRunningApplication(processIdentifier:pid)?.bundleIdentifier) {inspectEditor(in:pid)}
@@ -603,7 +630,7 @@ struct InputTarget: ReviewRecipient {
       if let windowFocus,!generic(windowFocus) {return windowFocus}
       return systemFocus() ?? appFocus ?? windowFocus
     }
-    let el=granted ? focusedElement() : nil
+    let el=granted ? focusedElement().map(ResponderPaste.focusedDescendant) : nil
     // Secure Event Input applies to the entire login session, not the focused field.
     // Inspect only metadata along the focus path before reading a caret, selection or text.
     // AppKit's canonical flag and the alternate spelling used by some editors are distinct.
@@ -675,6 +702,7 @@ struct InputTarget: ReviewRecipient {
         }
       }
     }
+    if field == .editor,win != nil,r == nil,!target.canInsertLive {target.unresolved=true}
     return target
   }
   // Web editors may return an empty AXSelectedText for a nonempty selection. Confirm
@@ -714,7 +742,13 @@ struct InputTarget: ReviewRecipient {
       before.location == after.location && before.length == after.length && sameSelection
   }
   private func sameCursor(as now: Self, live:Bool,follow:Bool=false) -> Bool {
-    guard sameEditor(as:now), originalLength == nil || originalLength==now.originalLength else {return false}
+    guard sameEditor(as:now) else {return false}
+    if originalLength != nil && now.originalLength == nil {return false}
+    if let n=originalLength, let m=now.originalLength, n != m {
+      // While recording an identified document may update its contents (e.g. autosuggest).
+      // Follow only a collapsed caret, never a new selection or an unidentified reused composer.
+      guard live && follow && document != nil && range?.length==0 && now.range?.length==0 else {return false}
+    }
     if let r=range {return now.range.map{Self.permitsCaret(r,$0,follow:follow && (!inWebEditor || document != nil),sameSelection:selectionProof != nil && selectionProof==now.selectionProof)} ?? false}
     if let a=selectionMarker {return now.selectionMarker.map{CFEqual(a,$0)} ?? false}
     // No downgrade if a previously reported caret, marker or selected passage disappears.
@@ -727,28 +761,43 @@ struct InputTarget: ReviewRecipient {
   func insertReviewed(_ text: String, complete: @escaping (InsertOutcome) -> Void) {
     // A nonactivating panel can confirm a draft in the still-focused chat, but cannot
     // reacquire or choose a chat after the user has clicked or typed elsewhere.
-    if let responder {
-      responder.afterPanelRelease(while:{self.activity?.intact == true}) { complete(self.insert(text)) };return
-    }
-    if fieldOnly {complete(insert(text));return}
+    if responder != nil || fieldOnly {insertLive(text,complete:complete);return}
     guard Access.insertText.granted else {complete(.permission);return};guard editable else { complete(retainedOutcome); return }
     let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-    if front == pid { complete(write(text,live:false)); return }
+    if front == pid { settleField {complete(write(text,live:false))};return }
     guard front == getpid(), let app = NSRunningApplication(processIdentifier:pid) else { complete(.moved); return }
     NSApp.yieldActivation(to: app)
     guard app.activate(options:[]) else { complete(.moved); return }
     func attempt(_ left: Int) {
       let current = NSWorkspace.shared.frontmostApplication?.processIdentifier
-      if current == pid { complete(write(text,live:false)) }
+      if current == pid { settleField {complete(write(text,live:false))} }
       else if left == 0 || (current != nil && current != getpid()) { complete(.moved) }
       else { DispatchQueue.main.asyncAfter(deadline:.now()+0.04) { attempt(left-1) } }
     }; attempt(15)
+  }
+  private var responderIntact:Bool {
+    activity?.intact == true || (responder?.hasIdentifiedCaret == true && activity?.sameApplication == true)
+  }
+  private func settleField(_ ready:@escaping()->Void) {
+    func inspect(_ left:Int) {
+      guard left>0,let original=window,NSWorkspace.shared.frontmostApplication?.processIdentifier==pid,
+            let now=Self.capture(expected:pid), !now.protected,
+            now.field == .unknown || (sameEditor(as:now) && !now.canInsertLive),
+            now.window.map({CFEqual(original,$0)}) ?? true else {ready();return}
+      DispatchQueue.main.asyncAfter(deadline:.now()+0.05){inspect(left-1)}
+    };inspect(5)
+  }
+  func insertLive(_ text:String, complete:@escaping(InsertOutcome)->Void) {
+    if let responder {responder.whenReady(while:{self.responderIntact}) {complete(self.insert(text))};return}
+    if unresolved, let pinned=resolveEditor() {pinned.insertLive(text,complete:complete);return}
+    guard canInsertLive else {complete(insert(text));return}
+    settleField {complete(self.insert(text))}
   }
   func insert(_ text: String) -> InsertOutcome {
     defer {stopObserving()}
     if activity?.sameApplication == false {return .moved}
     if let responder {
-      return responder.insert(text) {activity?.intact == true}
+      return responder.insert(text) {responderIntact}
     }
     return write(text, live: true)
   }

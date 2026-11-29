@@ -14,6 +14,7 @@ struct WorkspaceView: View {
   @LocalState private var importPreview: ImportPreview?
   @LocalState private var importing = false
   @LocalState private var fromBottom = false
+  @LocalState private var compareHistory = true
   @LocalState private var activeRecord: UUID?
   @LocalState private var deletion: UUID?
   @LocalState private var confirmErase = false
@@ -228,9 +229,9 @@ struct WorkspaceView: View {
     VStack(alignment: .leading, spacing: tight ? 7 : 16) {
       HStack(spacing: 14) {
         VStack(alignment: .leading, spacing: 6) {
-          Text(d.phase == .listen ? "正在听写" : d.phase == .finish ? "正在校对" : (d.options.shortToggle ? "按住或短按说话" : "按住说话"))
+          Text(d.phase == .listen ? "正在听写" : d.phase == .finish ? "正在校对" : d.last.isEmpty ? "第一次听写" : "开始听写")
             .font(.callout.weight(.semibold)).foregroundStyle(Color.inkMint)
-          Text(d.activeTrigger.rawValue).font(
+          Text(d.allowMic && d.keyConnected ? d.activeTrigger.rawValue : d.allowMic ? "在此试说" : "开启麦克风").font(
             .system(size: 30, weight: .semibold, design: .rounded)
           ).fixedSize()
           CaptureCaption(d:d)
@@ -247,14 +248,14 @@ struct WorkspaceView: View {
       LiveLine(d:d)
       HStack(spacing: 10) {
         Button {
-          d.toggle()
+          if !d.allowMic {d.settingsSection = .privacy; d.page = .settings} else {d.toggle()}
         } label: {
           Label(
-            d.phase == .listen ? "结束听写" : "在此试说",
+            d.phase == .listen ? "结束听写" : d.allowMic ? "在此试说" : "设置麦克风",
             systemImage: d.phase == .listen ? "stop.fill" : "mic.fill"
           )
           .font(.system(size: 13, weight: .semibold)).frame(minWidth: 76)
-        }.deskAction(primary: true, large: true).disabled(d.phase == .finish || !d.ready || d.editing || d.awaitingReview || d.confirming)
+        }.deskAction(primary: true, large: true).disabled(d.phase == .finish || (d.allowMic && !d.ready) || d.editing || d.awaitingReview || d.confirming)
         Spacer(minLength: 4)
         if permission {IconAction(symbol:"hand.raised",title:d.globalStatus){d.settingsSection = .privacy;d.page = .settings}}
         Text("整理方式").font(.callout).foregroundStyle(.secondary)
@@ -336,6 +337,7 @@ struct WorkspaceView: View {
         LibraryEmpty(icon: "clock.arrow.circlepath", title: d.rows.isEmpty ? "暂无听写记录" : "没有匹配的记录")
       } else {
         let row = records[index]
+        let draft = d.historyDraft.flatMap { $0.id == row.id ? $0 : nil }
         VStack(alignment: .leading, spacing: 12) {
           HStack(spacing: 6) {
             Menu {
@@ -381,12 +383,18 @@ struct WorkspaceView: View {
           if let r=d.rehearing, r.origin == .history && r.recordID==row.id { RehearingInline(d:d,review:r) }
           PassageEditor(id:row.id,value:d.historyDraft?.id == row.id ? (d.historyDraft?.text ?? "") : (row.text ?? "这条记录只保留了录音。"),label:row.text == nil ? "录音记录" : "记录正文，可编辑",size:16,
             editable:row.text != nil && !d.recordingBusy && !d.confirming && !d.editing && !d.awaitingReview,editing:d.historyDraft?.id == row.id,bottomAtEntry:fromBottom,step:step,
-            begin:{d.startHistory(row)},change:{if d.historyDraft?.id==row.id {d.historyDraft?.text=$0}},save:{_=d.saveHistoryEdit()},cancel:{d.historyDraft=nil})
-            .frame(maxWidth:.infinity,maxHeight:.infinity).help("点按文字修改；阅读时用上下键滚动或切换记录。")
-          if let text = row.text, row.choices != nil || d.canUndoHistory(row) {
+            begin:{if d.historyDraft == nil {compareHistory=true}; return d.startHistory(row)},change:{if d.historyDraft?.id==row.id {d.historyDraft?.text=$0}},save:{_=d.saveHistoryEdit()},cancel:{d.historyDraft=nil})
+            .padding(draft == nil ? 0 : 4).frame(maxWidth:.infinity,minHeight:34,maxHeight:draft == nil ? .infinity : 114)
+            .background(Color.inkMint.opacity(draft == nil ? 0 : 0.055),in:RoundedRectangle(cornerRadius:8))
+            .help("点按文字修改；阅读时用上下键滚动或切换记录。")
+          if let draft, compareHistory {
+            EditComparison(original:draft.original, revised:draft.text, maxHeight:76)
+          }
+          if draft == nil, let text = row.text, row.choices != nil || d.canUndoHistory(row) {
             ReadingPicker(text: text, choices: row.choices ?? [], choose: { d.chooseHistory($0, id: row.id) },
               undo: d.canUndoHistory(row) ? { d.undoHistory(row.id) } : nil,remove:{d.removeHistoryChoice($0,id:row.id)}).id(row.id).disabled(!d.canPickHistory(row.id))
           }
+          if draft != nil { Spacer(minLength:0) }
           Divider()
           HStack(spacing: 8) {
             if row.audio != nil {
@@ -407,7 +415,8 @@ struct WorkspaceView: View {
             }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().keyCue()
               .disabled(d.historyDraft != nil).accessibilityLabel("管理这条记录")
             Spacer()
-            if d.historyDraft?.id == row.id {
+            if draft != nil {
+              CompareAction(shown:$compareHistory)
               Button("取消") {d.historyDraft=nil}.deskAction()
               Button("保存修改") {_=d.saveHistoryEdit()}.deskAction(primary:true).disabled(d.historyDraft?.text.trimmed.isEmpty != false)
             } else {

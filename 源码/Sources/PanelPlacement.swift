@@ -2,31 +2,50 @@ import AppKit
 
 // Each display can be in a different Space. Use window bounds and levels, not titles or pixels.
 final class PanelSpace {
-  private var sampled = -Double.infinity, covers: [CGRect] = []
+  private struct Layer { let frame:CGRect, level:Int, owner:pid_t }
+  private var sampled = -Double.infinity, sampledOwner:pid_t?, layers:[Layer]=[]
   func invalidate() { sampled = -.infinity }
-  func bounds(on screen:NSScreen) -> PanelBounds {
-    let now=ProcessInfo.processInfo.systemUptime
-    if now-sampled>0.7 {
-      sampled=now
-      let front=NSWorkspace.shared.frontmostApplication?.processIdentifier
-      let info=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements], kCGNullWindowID) as? [[String:Any]] ?? []
-      covers=info.compactMap { item in
-        guard let layer=item[kCGWindowLayer as String] as? Int, let pid=item[kCGWindowOwnerPID as String] as? pid_t,
-              layer==0 || (pid==front && layer>0 && layer<NSWindow.Level.popUpMenu.rawValue),
-              (item[kCGWindowAlpha as String] as? Double ?? 1)>0,
-              let b=item[kCGWindowBounds as String] as? [String:CGFloat],
-              let x=b["X"],let y=b["Y"],let w=b["Width"],let h=b["Height"] else {return nil}
-        return CGRect(x:x,y:y,width:w,height:h)
-      }
+  private func sample(owner:pid_t?=nil) {
+    let now=ProcessInfo.processInfo.systemUptime, front=owner ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
+    guard now-sampled>0.7 || sampledOwner != front else {return}; sampled=now;sampledOwner=front
+    let rows=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [[String:Any]] ?? []
+    layers=rows.compactMap { r in
+      guard let level=r[kCGWindowLayer as String] as? Int,let pid=r[kCGWindowOwnerPID as String] as? pid_t,pid != getpid(),
+            level==0 || (pid==front && level>0 && level<NSWindow.Level.screenSaver.rawValue-1),
+            (r[kCGWindowAlpha as String] as? Double ?? 1)>0,
+            let box=r[kCGWindowBounds as String] as? NSDictionary,let frame=CGRect(dictionaryRepresentation:box) else {return nil}
+      return Layer(frame:frame,level:level,owner:pid)
     }
+  }
+  static func display(for rect:CGRect, screens:[NSScreen]=NSScreen.screens)->NSScreen? {
+    guard let top=screens.first?.frame.maxY else {return nil}
+    let cocoa=CGRect(x:rect.minX,y:top-rect.maxY,width:rect.width,height:rect.height)
+    return screens.compactMap { s -> (NSScreen,CGFloat)? in
+      let area=cocoa.intersection(s.frame);return area.isEmpty ? nil : (s,area.width*area.height)
+    }.max{$0.1<$1.1}?.0
+  }
+  func foregroundDisplay()->NSScreen? {
+    sample();return layers.first { $0.owner==sampledOwner && $0.frame.width>=160 && $0.frame.height>=100 }.flatMap{Self.display(for:$0.frame)}
+  }
+  func bounds(on screen:NSScreen,owner:pid_t?=nil,nativeFullScreen:NSRect?=nil) -> PanelBounds {
+    sample(owner:owner)
     let f=screen.frame, top=NSScreen.screens.first?.frame.maxY ?? f.maxY
     let display=CGRect(x:f.minX,y:top-f.maxY,width:f.width,height:f.height)
     let inset=screen.safeAreaInsets, strip=max(inset.top,f.maxY-screen.visibleFrame.maxY)
-    let full=Self.coversDisplay(display,strip:strip,windows:covers) ||
+    let full=nativeFullScreen==f || Self.coversDisplay(display,strip:strip,windows:layers.map(\.frame)) ||
       (NSScreen.screens.count==1 && NSApp.currentSystemPresentationOptions.contains(.fullScreen))
-    if !full {return PanelBounds(area:screen.visibleFrame,full:false)}
+    // Match the captured app even while macOS temporarily reports the Dock as frontmost.
+    // A title strip, letterboxing or a revealed Dock need not match the display pixel for pixel.
+    let foregroundLevel=layers.filter { layer in
+      let overlap=layer.frame.intersection(display)
+      return layer.owner==sampledOwner && overlap.width>=display.width*0.36 && overlap.height>=display.height*0.72
+    }.map(\.level).max() ?? 0
+    let level=NSWindow.Level(rawValue:max((full ? NSWindow.Level.popUpMenu : .statusBar).rawValue,foregroundLevel+1))
+    if !full {return PanelBounds(area:screen.visibleFrame,full:false,level:level)}
     let area=CGRect(x:f.minX+inset.left,y:f.minY+inset.bottom,width:f.width-inset.left-inset.right,height:f.height-inset.bottom)
-    return PanelBounds(area:area,full:true,camera:inset.top,wings:[screen.auxiliaryTopLeftArea,screen.auxiliaryTopRightArea].compactMap{$0})
+    // A presentation can be a raised window even when the app has no level-zero window.
+    // Only follow the foreground app's full-height surface, never system or lock-screen windows.
+    return PanelBounds(area:area,full:true,level:level,camera:inset.top,wings:[screen.auxiliaryTopLeftArea,screen.auxiliaryTopRightArea].compactMap{$0})
   }
   static func coversDisplay(_ display:CGRect,strip:CGFloat,windows:[CGRect])->Bool {
     let fullHeight=windows.filter { w in abs(w.maxY-display.maxY)<=2 && w.minY>=display.minY-2 && w.minY<=display.minY+strip+2 && w.width>=display.width*0.15 }
@@ -46,6 +65,7 @@ final class PanelSpace {
 
 struct PanelBounds {
   let area:CGRect, full:Bool
+  var level:NSWindow.Level = .statusBar
   var camera:CGFloat=0, wings:[CGRect]=[]
   private var usable:CGRect {full ? area : area.insetBy(dx:min(6,area.width/4),dy:min(6,area.height/4))}
   func fitted(_ origin:CGPoint,size:CGSize)->CGRect {

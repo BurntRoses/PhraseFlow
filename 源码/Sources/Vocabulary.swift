@@ -46,6 +46,7 @@ final class BuiltinVocabulary {
   }
   static let shared = BuiltinVocabulary(
     directory: Bundle.main.resourceURL?.appendingPathComponent("Vocabulary"))
+  let initials:SpokenInitials
   let words: [Word]
   private struct Pattern { let index: Int, letters: [Character] }
   private var patterns = [Character: [Pattern]]()
@@ -123,6 +124,7 @@ final class BuiltinVocabulary {
     return BuiltinVocabulary(selected, graph: graph, readings: readings, spellings:spellings, classics: policy.usesClassics ? classics : nil, bias: WordBias(policy.blocked))
   }
   private init(_ entries: [Word], graph: WordContext, readings: [String: Set<String>], spellings: Set<String>? = nil, classics: ClassicalCorpus? = nil, bias: WordBias = WordBias([])) {
+    initials=SpokenInitials(entries.lazy.map(\.name))
     self.classics = classics; self.bias = bias; soundshelf=SoundShelf(entries)
     self.readings = readings
     self.graph = graph

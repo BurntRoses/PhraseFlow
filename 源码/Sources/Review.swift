@@ -22,7 +22,7 @@ struct ReviewCard: View {
         PanelTitle(title:d.awaitingReview ? "待审阅" : changing ? "修改定稿":"最近定稿");Spacer(minLength:2)
         if d.confirming { ProgressView().controlSize(.small); Text("正在输入…").font(.callout).foregroundStyle(.secondary) }
         else if changing {
-          IconAction(symbol:compare ? "rectangle.split.2x1.fill":"rectangle.split.2x1",title:compare ? "隐藏删改对照":"显示删改对照",size:26){compare.toggle()}
+          CompareAction(shown:$compare)
           Button("取消",action:d.cancelEdit).deskAction()
           Button(d.canSendReviewed ? "确认并输入":d.awaitingReview ? "确认定稿":"保存修改",action:d.confirmReview).deskAction(primary:true).disabled(d.draft.trimmed.isEmpty)
         } else if !live && !d.last.isEmpty && !d.panelEditing {
@@ -38,16 +38,36 @@ struct ReviewCard: View {
           begin:{d.editLast(open:false);return changing},change:{d.draft=$0},save:d.confirmReview,cancel:d.cancelEdit)
           .padding(4).frame(height:editorHeight).background(Color.inkMint.opacity(changing ? 0.055:0),in:RoundedRectangle(cornerRadius:8)).help("点按文字修改")
         if showDiff {
-          Divider();Text("删改对照").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-          let excerpt=ReviewRuns.excerpt(source,d.reviewText)
-          ScrollView {Text(excerpt).font(.callout).lineSpacing(3).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.topLeading)}
-            .frame(height:max(20,min(88,room-editorHeight,CapsuleMetrics.inkHeight(String(excerpt.characters.prefix(500)),width:available.width,font:.systemFont(ofSize:13))+6)))
+          EditComparison(original:source,revised:d.reviewText,maxHeight:max(20,min(88,room-editorHeight)))
         }
         if showPicks {ReadingPicker(text:d.reviewText,choices:d.readingChoices,choose:d.chooseReading,undo:d.canUndoReading ? d.undoReading:nil,compact:true,maxRows:maxRows,remove:d.removeReadingChoice).id(id).disabled(d.confirming)}
         if !changing && !d.confirming && !d.awaitingReview && !d.status.isEmpty {Text(d.status).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(d.status)}
       }
     }.onChange(of:d.lastID){_,_ in compare=true}
       .alert("放弃这次听写？",isPresented:$discard){Button("继续审阅",role:.cancel){};Button("放弃",role:.destructive){d.discardReview()}} message:{Text("这次的文字和录音不会保存，也不会输入。")}
+  }
+}
+
+struct CompareAction:View {
+  @Binding var shown:Bool
+  var body:some View {IconAction(symbol:shown ? "rectangle.split.2x1.fill":"rectangle.split.2x1",title:shown ? "隐藏删改对照":"显示删改对照",size:26){shown.toggle()}}
+}
+
+struct EditComparison:View {
+  let original:String, revised:String, maxHeight:CGFloat
+  var body:some View {
+    Divider()
+    Text("删改对照").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+    if original == revised {
+      Text("尚未修改").font(.callout).foregroundStyle(.secondary)
+    } else {
+      let ink=ReviewRuns.excerpt(original,revised)
+      ViewThatFits(in:.vertical) {
+        Text(ink).fixedSize(horizontal:false,vertical:true)
+        ScrollView {Text(ink).frame(maxWidth:.infinity,alignment:.topLeading)}
+      }.font(.callout).lineSpacing(3).textSelection(.enabled)
+        .frame(maxWidth:.infinity,maxHeight:maxHeight,alignment:.topLeading)
+    }
   }
 }
 
@@ -284,8 +304,15 @@ struct CaptureWave: View {
 }
 struct CaptureCaption: View {
   @ObservedObject var d:Desk
+  private var instruction:String {
+    if !d.allowMic {return "允许使用麦克风，就能试说第一句。"}
+    if d.preparing {return "正在准备听写…"}
+    if !d.keyConnected {return "点下方麦克风开始，再点一次结束。"}
+    if !d.options.autoInsert || !d.allowInsert {return "按住说话，松开后在如流查看文字。"}
+    return d.options.reviewFirst ? "点进输入框，按住说话，松开后审阅。" : "点进输入框，按住说话，松开即输入。"
+  }
   var body:some View {
-    Text(d.phase == .listen ? clockText(d.seconds) + (d.handsFree ? " · 再按一次结束" : "") : d.options.reviewFirst ? (d.options.autoInsert ? "确认后输入" : "结束后审阅") : d.options.autoInsert ? "松开即可输入" : "在悬浮窗复制文字")
+    Text(d.phase == .listen ? clockText(d.seconds) + (d.handsFree ? " · 再按一次结束" : "") : instruction)
       .font(.callout).foregroundStyle(.secondary).monospacedDigit()
   }
 }

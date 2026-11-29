@@ -556,7 +556,7 @@ final class CapsuleController {
   private var observers:[(NotificationCenter,NSObjectProtocol)] = []
   private func dragged(_ origin:NSPoint, pointer:NSPoint) {
     guard let s=NSScreen.screens.first(where:{$0.frame.contains(pointer)}) ?? panel.screen else {return}
-    let limits=space.bounds(on:s), rect=limits.fitted(origin,size:panel.frame.size)
+    let limits=space.bounds(on:s,owner:desk.presentationOwner,nativeFullScreen:desk.fullScreenDisplay), rect=limits.fitted(origin,size:panel.frame.size)
     panel.screenLimits=limits
     dragAnchor=(PanelSpace.key(s,desk.options.appearance.position),limits.anchor(rect))
     desk.screen=s.frame;panel.setFrame(rect,display:true)
@@ -607,7 +607,7 @@ final class CapsuleController {
                           (NSWorkspace.shared.notificationCenter,NSWorkspace.didActivateApplicationNotification)] {
       let token=center.addObserver(forName:name,object:nil,queue:.main) { [weak self] _ in
         guard let self else {return}; self.space.invalidate();self.restack?.cancel()
-        guard self.panel.isVisible else {return};self.sync(raise:true)
+        guard self.desk.phase != .idle || self.desk.previewing else {return};if name == NSWorkspace.activeSpaceDidChangeNotification {self.desk.refreshPanelSpaceHint()};self.sync(raise:true)
         // WindowServer finishes ordering a fullscreen Space after posting its notification.
         let item=DispatchWorkItem { [weak self] in self?.space.invalidate(); self?.sync(raise:true) }
         self.restack=item;DispatchQueue.main.asyncAfter(deadline:.now()+0.6,execute:item)
@@ -615,6 +615,19 @@ final class CapsuleController {
     }
   }
   private var restack:DispatchWorkItem?
+  private var firstOrder:UUID?
+  private var checks:[DispatchWorkItem]=[]
+  private func checkPresentation(_ token:UUID) {
+    for check in checks {check.cancel()};checks=[]
+    // The first order can precede WindowServer's Space handoff. This also covers starting
+    // *after* another app is already full screen, when no Space notification will arrive.
+    for delay in [0.12,0.55,1.05] {
+      let check=DispatchWorkItem { [weak self] in
+        guard let self,self.firstOrder==token,!self.panel.isKeyWindow else {return}
+        self.space.invalidate();self.sync(raise:true)
+      };checks.append(check);DispatchQueue.main.asyncAfter(deadline:.now()+delay,execute:check)
+    }
+  }
   func sync(raise:Bool=false) {
     if panel.acceptsEditor && !desk.panelEditing && panel.isKeyWindow {
       // Ordering out releases the nonactivating panel’s keyboard claim without activating a different app.
@@ -630,6 +643,7 @@ final class CapsuleController {
     }
     let motion = desk.options.appearance.animate && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     if (desk.phase == .idle && !desk.previewing) || (desk.phase == .result && desk.rehearing != nil && desk.capsuleReplay == nil) {
+      if firstOrder != nil {firstOrder=nil; for check in checks {check.cancel()};checks=[]}
       if panel.isVisible && !fadingOut {
         fadingOut=true;visibleToken+=1;let token=visibleToken
         NSAnimationContext.runAnimationGroup { ctx in
@@ -645,10 +659,12 @@ final class CapsuleController {
     // alpha is still 1. Otherwise the new suggestions can be visible but transparent.
     let reverseFade=fadingOut
     if reverseFade {visibleToken+=1;fadingOut=false}
-    let chosen = NSScreen.screens.first { $0.frame == desk.screen } ?? (panel.isVisible ? panel.screen : nil) ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+    let fresh = firstOrder != desk.capsuleTextID
+    if fresh {firstOrder=desk.capsuleTextID;space.invalidate()}
+    let chosen = NSScreen.screens.first { $0.frame == desk.screen } ?? space.foregroundDisplay() ?? (panel.isVisible ? panel.screen : nil) ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
     guard let chosen else { return }
-    let limits=space.bounds(on:chosen),area=limits.area
-    let level:NSWindow.Level=limits.full ? .popUpMenu : .statusBar
+    let limits=space.bounds(on:chosen,owner:desk.presentationOwner,nativeFullScreen:desk.fullScreenDisplay),area=limits.area
+    let level=limits.level
     let levelChanged=panel.level != level
     if levelChanged {panel.level=level}
     panel.screenLimits=limits
@@ -690,11 +706,12 @@ final class CapsuleController {
       // Apply geometry synchronously; a queued resize animation must never undo a drag.
       panel.setFrame(rect, display:true)
     }
-    if !was {
-      panel.alphaValue = motion ? 0 : 1
-    }
-    if !was || raise || levelChanged || !panel.isOnActiveSpace {panel.orderFrontRegardless()}
-    if reverseFade || (!was && motion) {
+    // A background process may not run an AppKit fade on its first frame in another Space.
+    if !was || reverseFade || fresh {panel.alphaValue=1}
+    if raise && was && !panel.isOnActiveSpace && !panel.isKeyWindow {panel.orderOut(nil)}
+    if !was || raise || fresh || levelChanged || !panel.isOnActiveSpace {panel.orderFrontRegardless()}
+    if fresh {checkPresentation(desk.capsuleTextID)}
+    if reverseFade {
       NSAnimationContext.runAnimationGroup { ctx in
         ctx.duration = motion ? 0.15 : 0
         panel.animator().alphaValue = 1

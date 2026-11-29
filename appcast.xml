@@ -2,15 +2,16 @@
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
 --><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
  <channel><title>如流 · PhraseFlow</title><link>https://github.com/BurntRoses/shengru</link><description>macOS</description>
-  <item><title>如流 1.0.0</title><pubDate>Sun, 29 Nov 2026 09:36:41 +0000</pubDate>
-   <sparkle:version>30</sparkle:version><sparkle:shortVersionString>1.0.0</sparkle:shortVersionString><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-   <description sparkle:descriptionFormat="plain-text">全屏时，听写浮窗可以贴近屏幕上下边缘。点浮窗不会丢失原输入框；在同一输入框挪动光标后，仍可继续听写。
-	有其他写法时，可查看建议或直接收起。鼠标移到某个候选上，点右侧的小叉，只移除这条建议。
-	首次引导的主按钮始终在右下角。返回上一步或查看权限时，按钮不会移动。</description>
-   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.0.0-build.30/Shengru.dmg" type="application/octet-stream" length="157176715" sparkle:edSignature="c1TXQfoUOEodiKOR27q+hFKXv9FLvjcixJ2vr9/VY+6a/imid05rEjbYHR5mvwom61uix5yvUhO22Z1WayALAg=="></enclosure>
+  <item><title>如流 1.1.0</title><pubDate>Sun, 29 Nov 2026 17:11:10 +0000</pubDate>
+   <sparkle:version>31</sparkle:version><sparkle:shortVersionString>1.1.0</sparkle:shortVersionString><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+   <description sparkle:descriptionFormat="plain-text">完成引导就能试说第一句。首页显示当前可用的快捷键。
+全屏听写时，浮窗跟随输入框所在的屏幕；移动光标后仍可在原框输入。
+历史记录也能边改边看删改对照，保存后才会记住更正。
+新增 343 个常用词条。逐字母口述 GPT、PDF 等缩写，首次定稿即可连写。</description>
+   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.0/Shengru.dmg" type="application/octet-stream" length="157257342" sparkle:edSignature="p5gq/H1BvS5v6dvbEU1B47uAtWcnFOV607ZPP2BbQXuer4OToefnk5PNRtW7KdsxUhkd81D6w1hPYPL1g25pCQ=="></enclosure>
   </item>
  </channel>
 </rss><!-- sparkle-signatures:
-edSignature: /o9u8Ei4+dXHXKX7yABsQjCj1Ta3DdhtMn1XQyf7yCsaGhjA4zqDmxct3CQTPeW3Ge2jop7mrz38fgw3Swj8Bg==
-length: 1523
+edSignature: KsYeHv68GjDJSA4yG4qOZW58WrA5apbTBCNDDUmbYvohznccf30AJUKQxuLzTWyiqQ2BLSn5dLugDYvu30nWCg==
+length: 1472
 -->

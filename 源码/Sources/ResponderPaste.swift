@@ -10,19 +10,21 @@ final class ResponderPaste {
   private struct Anchor {
     let window: AXUIElement, focus: AXUIElement, caret: CFRange?
     var privateSurface = false
-    func matches(_ other: Self) -> Bool {
+    func matches(_ other: Self, follow:Bool=false) -> Bool {
       guard privateSurface == other.privateSurface, CFEqual(window, other.window), CFEqual(focus, other.focus) else { return false }
       guard let caret else { return other.caret.map { $0.length == 0 } ?? true }
-      return other.caret.map { $0.location == caret.location && $0.length == caret.length } == true
+      return other.caret.map { caret.length == 0 && $0.length == 0 && ($0.location == caret.location || (follow && !privateSurface)) } == true
     }
   }
   private enum Snapshot { case ready(Anchor), opening(window:AXUIElement, focus:AXUIElement), protected, unavailable }
   private let owner: pid_t, app: AXUIElement, initial: Anchor
-  private var used = false, moved = false, interactedWithPanel=false, observer: AXObserver?
-  func notePanelInteraction() {interactedWithPanel=true}
+  private var used = false, moved = false, observer: AXObserver?
+  let privateComposer:Bool
+  var hasIdentifiedCaret:Bool {!initial.privateSurface && initial.caret?.length == 0}
   var window: AXUIElement { initial.window }
   func began(in window:AXUIElement, at focus:AXUIElement)->Bool { CFEqual(initial.window,window) && CFEqual(initial.focus,focus) }
-  private init(_ pid: pid_t, _ application: AXUIElement, _ anchor: Anchor) {
+  private init(_ pid: pid_t, _ application: AXUIElement, _ anchor: Anchor, privateComposer:Bool) {
+    self.privateComposer=privateComposer
     owner = pid; app = application; initial = anchor
   }
 
@@ -50,7 +52,7 @@ final class ResponderPaste {
     guard AXUIElementCopyAttributeValue(node, name as CFString, &value) == .success else { return nil }
     return value
   }
-  private static func focusedDescendant(_ node: AXUIElement) -> AXUIElement {
+  static func focusedDescendant(_ node: AXUIElement) -> AXUIElement {
     var current = node
     for _ in 0..<12 {
       guard let role = attribute(current, kAXRoleAttribute) as? String, containerRoles.contains(role),
@@ -174,7 +176,7 @@ final class ResponderPaste {
     guard pid > 0, Access.insertText.granted else { return .unavailable }
     let app = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(app, 0.18)
     switch snapshot(app, pid, privateComposer: privateComposer) {
-    case .ready(let anchor): return .ready(ResponderPaste(pid, app, anchor))
+    case .ready(let anchor): return .ready(ResponderPaste(pid, app, anchor, privateComposer:privateComposer))
     case let .opening(window,focus): return .opening(window:window,focus:focus)
     case .protected: return .protected
     case .unavailable: return .unavailable
@@ -188,12 +190,14 @@ final class ResponderPaste {
       let selfRef = Unmanaged<ResponderPaste>.fromOpaque(context).takeUnretainedValue()
       // Focus notifications also accompany an accessory panel taking/releasing keyboard
       // focus. Recheck the binding instead of treating the notification as a new chat.
-      switch ResponderPaste.snapshot(selfRef.app,selfRef.owner,privateComposer:selfRef.initial.privateSurface) {
-      case .ready(let now): if !selfRef.initial.matches(now) {selfRef.moved=true}
-      case let .opening(w,f): if !selfRef.began(in:w,at:f) {selfRef.moved=true}
-      case .unavailable where selfRef.interactedWithPanel:
-        if let w=ResponderPaste.activeWindow(selfRef.app,privateComposer:selfRef.initial.privateSurface), !CFEqual(w,selfRef.initial.window) {selfRef.moved=true}
-      default: selfRef.moved=true
+      switch ResponderPaste.snapshot(selfRef.app,selfRef.owner,privateComposer:selfRef.privateComposer) {
+      case .ready(let now): if !selfRef.initial.matches(now,follow:true) {selfRef.moved=true}
+      case let .opening(w,_): if !CFEqual(w,selfRef.initial.window) {selfRef.moved=true}
+      case .unavailable:
+        // A missing AX reply is not evidence of a different field. Require fresh positive
+        // identity at delivery; an actual window change still invalidates the binding.
+        if let w=ResponderPaste.activeWindow(selfRef.app,privateComposer:selfRef.privateComposer), !CFEqual(w,selfRef.initial.window) {selfRef.moved=true}
+      case .protected: selfRef.moved=true
       }
     }, &o) == .success, let o {
       observer = o
@@ -204,32 +208,35 @@ final class ResponderPaste {
     }
   }
   deinit { if let observer { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes) } }
-  private func check() -> InsertOutcome? {
-    guard !moved else { return .moved }
-    switch Self.snapshot(app, owner, privateComposer: initial.privateSurface) {
-    case .protected: return .secure
-    case .ready(let now) where initial.matches(now): return nil
-    default: return .moved
-    }
-  }
-  // A key panel releases its field editor before confirming. AX focus may catch up on
-  // the next run-loop turn. Retry *inspection* only; the single write still checks the
-  // original owner, window, responder, secure-input state and outside activity.
-  func afterPanelRelease(while intact:@escaping()->Bool, _ ready:@escaping()->Void) {
+  // Retry only reads of the captured responder. Once ready, pin that exact caret across
+  // the pasteboard lease. A write that was already handed off is never repeated.
+  func whenReady(while intact:@escaping()->Bool, _ ready:@escaping()->Void) {
     func settle(_ left:Int) {
-      if interactedWithPanel, !moved, !used, left>0, intact(), NSWorkspace.shared.frontmostApplication?.processIdentifier==owner {
-        switch Self.snapshot(app,owner,privateComposer:initial.privateSurface) {
-        case .opening, .unavailable: DispatchQueue.main.asyncAfter(deadline:.now()+0.05){settle(left-1)};return
-        default:break
+      if left>0, !used, !moved, intact(), NSWorkspace.shared.frontmostApplication?.processIdentifier==owner {
+        switch Self.snapshot(app,owner,privateComposer:privateComposer) {
+        case .opening,.unavailable: DispatchQueue.main.asyncAfter(deadline:.now()+0.06){settle(left-1)};return
+        default: break
         }
-      }
-      ready()
-    }
-    settle(6)
+      };ready()
+    };settle(5)
   }
   func insert(_ text: String, while intact: () -> Bool) -> InsertOutcome {
-    guard !used, !text.isEmpty else { return .unavailable }; used = true
-    return PasteShortcut.send(text, to: owner) { intact() ? self.check() : .moved }
+    guard !used, !text.isEmpty else {return .unavailable};used=true
+    guard !moved,intact() else {return .moved}
+    let pin:Anchor
+    switch Self.snapshot(app,owner,privateComposer:privateComposer) {
+    case .protected:return .secure
+    case .ready(let now) where initial.matches(now,follow:true):pin=now
+    default:return .moved
+    }
+    return PasteShortcut.send(text,to:owner) {
+      guard intact(),!self.moved else {return .moved}
+      switch Self.snapshot(self.app,self.owner,privateComposer:self.privateComposer) {
+      case .protected:return .secure
+      case .ready(let now) where pin.matches(now):return nil
+      default:return .moved
+      }
+    }
   }
 }
 

@@ -22,7 +22,7 @@ import Sparkle
   var canRestart: Bool { desk?.allowsUpdateRestart == true }
   static var installed: Release {
     let b=Bundle.main
-    return Release(version:b.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.0.0",build:b.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "",bytes:0,notes:b.object(forInfoDictionaryKey:"PhraseFlowReleaseNotes") as? String ?? "")
+    return Release(version:b.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "",build:b.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "",bytes:0,notes:b.object(forInfoDictionaryKey:"PhraseFlowReleaseNotes") as? String ?? "")
   }
   func needsHighlights(firstUse:Bool) -> Bool {
     let build=Self.installed.build

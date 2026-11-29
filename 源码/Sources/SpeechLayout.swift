@@ -105,6 +105,7 @@ enum SpeechLayout {
     if (terminal + commas).contains(first) {
       return a + (first == last ? String(b.dropFirst()) : b)
     }
+    if part.pause < 1.75, SpokenInitials.singletonEdge(a,b) {return a+" "+b}
     if part.pause >= 0.7 || last.isASCII && first.isASCII, let gap = wordGap?(a, b) {
       return a + gap + b
     }

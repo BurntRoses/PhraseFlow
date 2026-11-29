@@ -22,15 +22,16 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0.0</string>
+	<string>1.1.0</string>
 	<key>CFBundleVersion</key>
-	<string>30</string>
+	<string>31</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>PhraseFlowReleaseNotes</key>
-	<string>全屏时，听写浮窗可以贴近屏幕上下边缘。点浮窗不会丢失原输入框；在同一输入框挪动光标后，仍可继续听写。
-	有其他写法时，可查看建议或直接收起。鼠标移到某个候选上，点右侧的小叉，只移除这条建议。
-	首次引导的主按钮始终在右下角。返回上一步或查看权限时，按钮不会移动。</string>
+	<string>完成引导就能试说第一句。首页显示当前可用的快捷键。
+全屏听写时，浮窗跟随输入框所在的屏幕；移动光标后仍可在原框输入。
+历史记录也能边改边看删改对照，保存后才会记住更正。
+新增 343 个常用词条。逐字母口述 GPT、PDF 等缩写，首次定稿即可连写。</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>

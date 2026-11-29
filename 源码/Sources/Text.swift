@@ -165,12 +165,14 @@ enum Transcript {
     var nodes = [Node()]
     var exact = [String: String]()
     private(set) var hasPreferences = false
+    let initials:SpokenInitials
     let marked: [String]
     let graph: WordContext, prior: [String: Int], previousLine: String, hanAlphabet: Set<Character>?
     init(
       _ terms: [Term], learned: [Term] = [], graph: WordContext = BuiltinVocabulary.shared.graph,
       prior: [String: Int] = [:], previousLine: String = "", hanAlphabet: Set<Character>? = nil
     ) {
+      initials=SpokenInitials(terms.map(\.spelling))
       self.graph = graph; self.hanAlphabet = hanAlphabet
       self.prior = prior; self.previousLine = String(previousLine.suffix(96))
       marked = terms.map(\.spelling).filter { $0.contains("\u{E000}") }
@@ -441,6 +443,10 @@ enum Transcript {
     }
     return result
   }
+  static func replayWitness(_ source:String,index:WordIndex,vocabulary:BuiltinVocabulary)->String {
+    var literals=Literals();let plain=literals.mask(source,index:index,verbatim:true)
+    return literals.unmask(numbers(vocabulary.initials.format(plain,personal:index.initials)))
+  }
   static func render(_ original: String, level: EditLevel, terms: [Term] = []) -> String {
     render(original, level: level, index: WordIndex(terms), vocabulary: .shared, final: true)
   }
@@ -452,6 +458,7 @@ enum Transcript {
     guard !source.isEmpty else { return "" }
     var literals = Literals()
     var s = literals.mask(source, index: index, literary: vocabulary, final: final)
+    s = vocabulary.initials.format(s,personal:index.initials)
     s = s.replacing(#"[\t ]+"#, " ").replacing(#"(?<=[，。！？；：、]) +(?=\p{Han})"#, "").replacing(
       #"(?<=\p{Han}) +(?=\p{Han})"#, "")
     if let classics = vocabulary.classics {

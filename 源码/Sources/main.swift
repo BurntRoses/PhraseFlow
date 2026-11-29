@@ -201,7 +201,8 @@ import UniformTypeIdentifiers
       guard let s = self else { return }
       s.desk.options.welcomed = true
       s.welcome?.orderOut(nil)
-      if let w=s.window, w.isVisible { Self.present(w) } else { NSApp.hide(nil) }
+      s.welcome = nil
+      s.open(.dictate)
     }
     let root = NSHostingView(rootView: v)
     root.sizingOptions = []

@@ -60,6 +60,7 @@ final class Desk: ObservableObject {
     didSet {
       if previewing != oldValue {
         if previewing {
+          presentationOwner=nil;fullScreenDisplay=nil
           screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }?.frame
         }
         onChange?()
@@ -192,6 +193,7 @@ final class Desk: ObservableObject {
       else { self.end(cancel:false) } // Flush even a quiet first word before deciding to dismiss.
     }; noSpeechTimer=task; DispatchQueue.main.asyncAfter(deadline:.now()+(grace ? 3 : 6),execute:task)
   }
+  private(set) var presentationOwner:pid_t?,fullScreenDisplay:NSRect?
   var screen: NSRect?
   let lib: Library
   let audio: SessionAudio
@@ -354,6 +356,10 @@ final class Desk: ObservableObject {
   func toggle() {
     if phase == .listen { end(cancel: false) } else if phase != .finish { begin(held: false) }
   }
+  func refreshPanelSpaceHint() {
+    // Hints belong to this take, not to a window's previous Space after an actual transition.
+    fullScreenDisplay=target?.fullScreenDisplay
+  }
   func notePanelInput(_ kind:InputTarget.PanelInput, at time:TimeInterval) {
     let bound = target ?? (heldReview?.target as? InputTarget)
     bound?.notePanelInput(kind,at:time)
@@ -394,7 +400,9 @@ final class Desk: ObservableObject {
     }
     let start:TimeInterval?
     if activeTrigger.registered, case let .start(t)=press {start=t} else {start=nil}
+    presentationOwner=NSWorkspace.shared.frontmostApplication?.processIdentifier
     target = InputTarget.capture(prepare:options.autoInsert,trackLive:options.autoInsert,startKey:start)
+    fullScreenDisplay=target?.fullScreenDisplay
     if let reason = target?.recordingNotice {
       target = nil
       notice(reason)
@@ -409,7 +417,7 @@ final class Desk: ObservableObject {
     }
     rehearing = nil
     previewing = false
-    screen = target?.displayArea ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }?.frame
+    screen = target?.displayArea ?? PanelSpace().foregroundDisplay()?.frame ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }?.frame
     let id = UUID()
     session = id
     followUp=nil;pendingPicks=nil
@@ -487,7 +495,7 @@ final class Desk: ObservableObject {
       guard let self,self.session==id,self.phase == .listen,let initial=self.target,initial.waitingForEditor else {return}
       if let field=initial.resolveEditor() {
         if let reason=field.recordingNotice {self.end(cancel:true);self.notice(reason);return}
-        self.target=field;self.onChange?()
+        self.target=field;self.fullScreenDisplay=field.fullScreenDisplay;self.onChange?()
       } else if attempt+1<delays.count {self.bindOpeningEditor(id,attempt:attempt+1)}
     }
   }
@@ -575,9 +583,11 @@ final class Desk: ObservableObject {
       self.onMenu?()
     } else {
       self.store(entry, text: final)
-      let out =
-        opts.autoInsert && self.options.autoInsert ? (to?.insert(final) ?? .available) : .available
-      self.presentResult(out, id: id)
+      guard opts.autoInsert, self.options.autoInsert, let to else {presentResult(.available,id:id);return}
+      confirming=true
+      to.insertLive(final) { [weak self] out in
+        guard let self,self.lastID==id else {return};self.confirming=false;self.presentResult(out,id:id)
+      }
     }
   }
   @discardableResult private func store(_ entry: PendingReview, text: String) -> Bool {

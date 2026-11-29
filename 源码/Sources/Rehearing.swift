@@ -73,7 +73,7 @@ struct ReplayRequest {
       let only=Transcript.render(independently,level:level,index:Transcript.WordIndex(terms),vocabulary:active,final:true,decoderLayout:true)
       return prefer(ReplayEvidence.singleHearing(original:original,heard:only,terms:terms,blocked:policy.blocked))
     }
-    let witness=Transcript.numbers(independently)
+    let witness=Transcript.replayWitness(independently,index:Transcript.WordIndex(terms),vocabulary:active)
     var result=ReplayEvidence.reconcile(original:original,full:full,raw:reading.raw,witness:witness,
       offered:reading.choices,terms:terms,blocked:policy.blocked,vocabulary:active)
     if proof, !original.isEmpty, let sounds=BuiltinVocabulary.shared.classics {

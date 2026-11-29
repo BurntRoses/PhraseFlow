@@ -30,7 +30,7 @@ struct WelcomeView: View {
       switch self {
       case .welcome: return "设置权限"
       case .permissions: return "设置偏好"
-      case .preferences: return "开始使用"
+      case .preferences: return "进入听写"
       }
     }
   }
