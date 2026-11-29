@@ -15,11 +15,18 @@ import Sparkle
   @Published private(set) var downloaded: UInt64 = 0
   private(set) var quiet = false
   private weak var desk: Desk?
-  private var engine: SPUUpdater?, authentic = false, expected: UInt64 = 0, received: UInt64 = 0
+  private var engine: SPUUpdater?, authentic:Bool?, expected: UInt64 = 0, received: UInt64 = 0
   private var cancelAction: (() -> Void)?, decision: ((SPUUserUpdateChoice) -> Void)?, resumeInstall: ((SPUUserUpdateChoice) -> Void)?, retryQuit: (() -> Void)?
+  private var offerStage: SPUUserUpdateStage = .notDownloaded
+  private var restartWait: DispatchWorkItem?, requestedRelaunch=false
   private let defaults: UserDefaults
   init(_ desk: Desk, defaults: UserDefaults = .standard) { self.desk=desk; self.defaults=defaults }
-  var canRestart: Bool { desk?.allowsUpdateRestart == true }
+  var canRestart: Bool {
+    desk?.allowsUpdateRestart == true && NSApp?.modalWindow == nil && NSApp?.windows.contains(where:{$0.attachedSheet != nil}) != true
+  }
+  var installTitle: String {
+    switch offerStage {case .installing: return "重启并更新"; case .downloaded: return "安装并重启"; default: return "下载并更新"}
+  }
   static var installed: Release {
     let b=Bundle.main
     return Release(version:b.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "",build:b.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "",bytes:0,notes:b.object(forInfoDictionaryKey:"PhraseFlowReleaseNotes") as? String ?? "")
@@ -27,10 +34,16 @@ import Sparkle
   func needsHighlights(firstUse:Bool) -> Bool {
     let build=Self.installed.build
     guard !build.isEmpty else { return false }
-    if firstUse { defaults.set(build,forKey:"release.lastOpened"); return false }
+    if firstUse { finishPermissionReminder(); defaults.set(build,forKey:"release.lastOpened"); return false }
     return defaults.string(forKey:"release.lastOpened") != build
   }
-  func sawHighlights() { defaults.set(Self.installed.build,forKey:"release.lastOpened") }
+  // A relaunch from System Settings may interrupt this step. Store the unfinished page, never a grant.
+  var needsPermissionReminder: Bool { defaults.string(forKey:"release.permissionsPending") == Self.installed.build }
+  func sawHighlights(missingPermissions:Bool) {
+    if missingPermissions {defaults.set(Self.installed.build,forKey:"release.permissionsPending")} else {finishPermissionReminder()}
+    defaults.set(Self.installed.build,forKey:"release.lastOpened")
+  }
+  func finishPermissionReminder() { defaults.removeObject(forKey:"release.permissionsPending") }
   var hasBadge: Bool { offer != nil }
   var busy:Bool { [.fetching,.preparing,.ready,.restarting].contains(stage) }
   func check(quiet:Bool = false) {
@@ -41,12 +54,14 @@ import Sparkle
       do { try e.start() } catch { stage = quiet ? .idle : .message(error.localizedDescription); return }; engine=e
     }
     guard let engine, engine.canCheckForUpdates else { return }
-    authentic=false; stage = .checking; engine.checkForUpdates()
+    authentic=nil; stage = .checking; engine.checkForUpdates()
   }
   func install() {
     guard stage == .found, canRestart, let f=decision else { return }
     quiet=false; decision=nil; expected=offer?.bytes ?? 0; received=0; downloaded=0; fraction=expected > 0 ? 0:nil
-    stage = .fetching; f(.install)
+    if offerStage == .installing { markRestarting() }
+    else { stage = offerStage == .downloaded ? .preparing : .fetching }
+    f(.install)
   }
   func ignore() {
     guard stage == .found,let offer,let f=decision else {return}
@@ -54,16 +69,27 @@ import Sparkle
   }
   func restart() {
     guard stage == .ready, canRestart else { return }
-    guard resumeInstall != nil || retryQuit != nil else {return}
-    desk?.restartingForUpdate=true; stage = .restarting
+    guard resumeInstall != nil || retryQuit != nil || requestedRelaunch else {return}
+    markRestarting()
     if let f=resumeInstall { resumeInstall=nil; f(.install) }
-    else if let f=retryQuit { retryQuit=nil; f() }
+    else if let retryQuit { retryQuit() }
+    else { NSApp.terminate(nil) } // Sparkle already accepted installation on exit. Never force-quit.
+  }
+  private func markRestarting() {
+    requestedRelaunch=true; desk?.restartingForUpdate=true; stage = .restarting
+    restartWait?.cancel()
+    let wait=DispatchWorkItem { [weak self] in self?.allowRestartRetry() }; restartWait=wait
+    DispatchQueue.main.asyncAfter(deadline:.now()+5,execute:wait)
+  }
+  func allowRestartRetry() {
+    guard stage == .restarting, requestedRelaunch else {return}
+    restartWait?.cancel();restartWait=nil;desk?.restartingForUpdate=false;stage = .ready
   }
   func cancel() {
     if let f=decision { clear(); stage = .idle; f(.dismiss) }
     else if let f=cancelAction { clear(); stage = .idle; f() }
   }
-  private func clear() { offer=nil;announceOffer=false;decision=nil;cancelAction=nil;resumeInstall=nil;retryQuit=nil;fraction=nil;desk?.restartingForUpdate=false }
+  private func clear() { restartWait?.cancel();restartWait=nil;requestedRelaunch=false;offerStage = .notDownloaded;offer=nil;announceOffer=false;decision=nil;cancelAction=nil;resumeInstall=nil;retryQuit=nil;fraction=nil;desk?.restartingForUpdate=false }
   nonisolated static func trustedAsset(_ u:URL?) -> Bool {
     guard let u, u.scheme == "https",u.host == "github.com",u.user == nil,u.password == nil,u.port == nil,u.query == nil,u.fragment == nil else {return false}
     let parts=u.pathComponents
@@ -74,18 +100,23 @@ import Sparkle
   func updater(_ updater:SPUUpdater, shouldDownloadReleaseNotesForUpdate item:SUAppcastItem) -> Bool { false }
   func show(_ request:SPUUpdatePermissionRequest,reply:@escaping(SUUpdatePermissionResponse)->Void) { reply(SUUpdatePermissionResponse(automaticUpdateChecks:false,sendSystemProfile:false)) }
   func showUserInitiatedUpdateCheck(cancellation:@escaping()->Void) { cancelAction=cancellation; stage = .checking }
+  // On a resumed install Sparkle hands back the original item and its validated feed status;
+  // there is no new didFinishLoading callback. An explicitly failed feed is never accepted.
+  static func acceptsSignature(feed:Bool?, signedItem:Bool, stage:SPUUserUpdateStage)->Bool {
+    signedItem && (feed == true || (feed == nil && (stage == .downloaded || stage == .installing)))
+  }
   func showUpdateFound(with item:SUAppcastItem,state:SPUUserUpdateState,reply:@escaping(SPUUserUpdateChoice)->Void) {
     cancelAction=nil
-    guard authentic, item.signingValidationStatus == .succeeded, Self.trustedAsset(item.fileURL), item.installationType == "application" else { stage = .message("更新来源未通过验证，未安装。"); reply(.dismiss); return }
+    guard Self.acceptsSignature(feed:authentic,signedItem:item.signingValidationStatus == .succeeded,stage:state.stage), !item.isInformationOnlyUpdate, Self.trustedAsset(item.fileURL), item.installationType == "application" else { stage = .message("更新来源未通过验证，未安装。"); reply(.dismiss); return }
     if quiet && defaults.string(forKey:"release.ignored") == item.versionString { clear();stage = .idle;reply(.dismiss);return }
     offer=Release(version:item.displayVersionString,build:item.versionString,bytes:item.contentLength,notes:item.itemDescription?.trimmingCharacters(in:.whitespacesAndNewlines) ?? "")
-    decision=reply; stage = .found; announceOffer=quiet
+    decision=reply; offerStage=state.stage; stage = .found; announceOffer=quiet
   }
   func showUpdateReleaseNotes(with data:SPUDownloadData) {}
   func showUpdateReleaseNotesFailedToDownloadWithError(_ error:Error) {}
   func showUpdateNotFoundWithError(_ error:Error,acknowledgement:@escaping()->Void) {
     clear(); if quiet {stage = .idle;acknowledgement();return}; let why=(error as NSError).userInfo[SPUNoUpdateFoundReasonKey] as? NSNumber
-    switch (authentic,why?.intValue) {
+    switch (authentic == true,why?.intValue) {
     case (false,_): stage = .message("未能验证更新列表，请稍后再试。")
     case (true,1),(true,2): stage = .current
     case (true,3),(true,4),(true,5): stage = .message("新版不适用于这台 Mac，当前版本可继续使用。")
@@ -108,10 +139,17 @@ import Sparkle
   func showExtractionReceivedProgress(_ v:Double) { if v.isFinite {fraction=max(fraction ?? 0,min(1,max(0,v)))} }
   func showReady(toInstallAndRelaunch reply:@escaping(SPUUserUpdateChoice)->Void) { resumeInstall=reply;stage = .ready; if canRestart { restart() } }
   func showInstallingUpdate(withApplicationTerminated terminated:Bool,retryTerminatingApplication retry:@escaping()->Void) {
-    if !terminated { desk?.restartingForUpdate=false; retryQuit=retry;stage = .ready }
+    if !terminated { retryQuit=retry; if !requestedRelaunch {markRestarting()} }
+    else { restartWait?.cancel();restartWait=nil }
   }
   func showUpdateInstalledAndRelaunched(_ relaunched:Bool,acknowledgement:@escaping()->Void) { clear();stage = .current; acknowledgement() }
-  func dismissUpdateInstallation() { /* Terminal feedback stays visible after Sparkle releases its session. */ }
+  func dismissUpdateInstallation() {
+    // Sparkle dismisses its UI after a cancelled or aborted session. Keep only terminal feedback.
+    switch stage {case .current, .message: clear(); default: clear(); stage = .idle}
+  }
+  func updater(_ updater:SPUUpdater, didFinishUpdateCycleFor updateCheck:SPUUpdateCheck, error:Error?) {
+    if busy || stage == .checking || stage == .found { clear(); stage = quiet ? .idle : error.map { .message($0.localizedDescription) } ?? .idle }
+  }
 }
 
 struct UpdateDot: View {
@@ -121,7 +159,7 @@ struct UpdateDot: View {
   }
 }
 
-// The same live driver backs Settings and the non-interrupting update sheet.
+// Progress belongs to Settings, never to a sheet that can veto application termination.
 struct UpdatePane: View {
   @ObservedObject var d:Desk
   @ObservedObject var updates:AppUpdates
@@ -151,7 +189,7 @@ struct UpdatePane: View {
         switch updates.stage {
         case .idle,.current,.message: Button("检查更新"){updates.check()}.deskAction(primary:true)
         case .checking,.fetching: Button("取消"){updates.cancel()}.deskAction()
-        case .found: Button("下载并更新"){updates.install()}.deskAction(primary:true).disabled(!updates.canRestart)
+        case .found: Button(updates.installTitle){updates.install()}.deskAction(primary:true).disabled(!updates.canRestart)
         case .ready: Button("重启并更新"){updates.restart()}.deskAction(primary:true).disabled(!updates.canRestart)
         case .preparing,.restarting: EmptyView()
         }

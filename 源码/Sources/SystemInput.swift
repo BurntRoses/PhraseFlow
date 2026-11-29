@@ -72,7 +72,7 @@ enum Access: String, CaseIterable {
 // Before system permission is granted the local monitor still permits trying the shortcut here.
 final class Hotkey {
   private var tap: CFMachPort?, source: CFRunLoopSource?, local: Any?
-  private var held = false, key: Trigger = .shortcut
+  private var trackingStroke = false, held = false, key: Trigger = .shortcut
   private let registered = RegisteredKey(0x5352444B), escape = RegisteredKey(0x53524553)
   func duringDictation(_ active:Bool) {
     if active && registered.connected { _=escape.install(code:53,modifiers:0){[weak self] pressed,_ in if pressed { self?.cancel?() }} }
@@ -110,8 +110,16 @@ final class Hotkey {
                 h.cancel?()
               }
               if let port = h.tap { CGEvent.tapEnable(tap: port, enable: true) }
-            } else if (h.held || [Int64(h.key.code), 53].contains(event.getIntegerValueField(.keyboardEventKeycode))), let n = NSEvent(cgEvent: event) {
-              DispatchQueue.main.async { [weak h] in h?.handle(n) }
+              h.trackingStroke=false
+            } else {
+              let code=event.getIntegerValueField(.keyboardEventKeycode)
+              if code==Int64(h.key.code) || code==53 {
+                if code==Int64(h.key.code), let flag=h.keyFlag {h.trackingStroke=(UInt(event.flags.rawValue) & flag) != 0}
+                if let n=NSEvent(cgEvent:event) {DispatchQueue.main.async { [weak h] in h?.handle(n) }}
+              } else if h.trackingStroke && (type == .keyDown || type == .flagsChanged) {
+                // Queue the chord cancellation in order, not the other key's contents.
+                DispatchQueue.main.async { [weak h] in if h?.held == true {h?.chord?()} }
+              }
             }
           }
           return Unmanaged.passUnretained(event)
@@ -130,6 +138,9 @@ final class Hotkey {
       }
     }
   }
+  private var keyFlag: UInt? {
+    switch key { case .command: return 0x10; case .option: return 0x40; case .control: return 0x2000; default: return nil }
+  }
   func handle(_ e: NSEvent) {
     let code = e.keyCode
     if e.type == .keyDown && e.isARepeat { return }
@@ -147,7 +158,7 @@ final class Hotkey {
       pressed = e.type == .keyDown
     } else {
       guard e.type == .flagsChanged else { return }
-      let bit: UInt = key == .option ? 0x40 : (key == .control ? 0x2000 : 0x10)
+      guard let bit=keyFlag else {return}
       pressed = (e.modifierFlags.rawValue & bit) != 0
     }
     guard pressed != held else { return }
@@ -165,7 +176,7 @@ final class Hotkey {
     if pressed { down?(e.timestamp) } else { up?(e.timestamp) }
   }
   func stop() {
-    registered.stop(); escape.stop()
+    trackingStroke=false; registered.stop(); escape.stop()
     if let m = local { NSEvent.removeMonitor(m) }
     local = nil
     if let src = source { CFRunLoopRemoveSource(CFRunLoopGetMain(), src, .commonModes) }
@@ -385,7 +396,7 @@ struct InputTarget: ReviewRecipient {
   // using Secure Event Input. Counts add no input-monitoring permission requirement.
   fileprivate struct KeyBudget {
     let initial:UInt32, start:TimeInterval?, startAlreadyCounted:Bool
-    private(set) var settled:UInt32?, expectsStop=false
+    private(set) var settled:UInt32?, shortcutKeys:UInt32=0
     init(count:UInt32, lastKey:TimeInterval, start:TimeInterval?) {
       initial=count; self.start=start
       startAlreadyCounted=start.map{abs(lastKey-$0)<0.025} ?? false
@@ -396,8 +407,8 @@ struct InputTarget: ReviewRecipient {
       // The Carbon press can arrive on either side of its Quartz counter update.
       if count==initial || (!startAlreadyCounted && count==initial &+ 1 && abs(lastKey-start)<0.025) {settled=count}
     }
-    mutating func stopKey() {expectsStop=true}
-    func permits(_ count:UInt32)->Bool {settled.map{count == $0 &+ (expectsStop ? 1 : 0)} ?? false}
+    mutating func shortcutKey() {shortcutKeys &+= 1}
+    func permits(_ count:UInt32)->Bool {settled.map{count == $0 &+ shortcutKeys} ?? false}
   }
   // Credit one event actually dispatched to our panel, never the whole delta observed on
   // the system counter. Delayed AppKit delivery and an intervening outside click stay distinct.
@@ -434,7 +445,7 @@ struct InputTarget: ReviewRecipient {
         if let self {self.keys.settle(count:self.outsideKeys,lastKey:Self.lastKey)}
       }}
     }
-    func stopKey() {keys.stopKey()}
+    func shortcutKey() {keys.shortcutKey()}
     func stop() {valid=false;if let activation {NSWorkspace.shared.notificationCenter.removeObserver(activation);self.activation=nil}}
     deinit {stop()}
   }
@@ -467,7 +478,7 @@ struct InputTarget: ReviewRecipient {
     }
     return now
   }
-  func noteStopKey() {activity?.stopKey()}
+  func noteShortcutKey() {activity?.shortcutKey()}
   func notePanelInput(_ kind:PanelInput, at time:TimeInterval) {
     activity?.received(kind,at:time)
   }
@@ -756,7 +767,7 @@ struct InputTarget: ReviewRecipient {
     // if the same field stayed untouched. Never use this after opening a review window.
     return live && fieldOnly && activity?.intact == true && (now.fieldOnly || now.range?.length==0)
   }
-  // A reviewed draft may return to its original app only on an explicit click. Recheck the same
+  // A reviewed draft may return to its original app only on explicit confirmation. Recheck the same
   // window, editable element and selection after activation; a changed target keeps the draft local.
   func insertReviewed(_ text: String, complete: @escaping (InsertOutcome) -> Void) {
     // A nonactivating panel can confirm a draft in the still-focused chat, but cannot

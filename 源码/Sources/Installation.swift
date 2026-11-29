@@ -8,6 +8,7 @@ enum Installation {
   static var directories:[URL] { [URL(fileURLWithPath:"/Applications",isDirectory:true),fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications",isDirectory:true)] }
   static func installed(_ url:URL)->Bool { directories.contains(url.standardizedFileURL.deletingLastPathComponent()) }
   static func register(_ url:URL) { LSRegisterURL(url as CFURL,true) }
+  @MainActor static private(set) var installedURL:URL?
   @MainActor static private(set) var handingOff=false
   private static let installArgument="--phraseflow-installed"
   private static func sameLocation(_ a:URL, _ b:URL)->Bool {
@@ -36,7 +37,7 @@ enum Installation {
         }
     }
     if let first=originals.first, launchedFrom(first,executableBundle:source,registeredURL:NSRunningApplication.current.bundleURL,arguments:CommandLine.arguments) {
-      register(first); return true
+      installedURL=first; register(first); return true
     }
     let a=NSAlert()
     if let existing=originals.first {

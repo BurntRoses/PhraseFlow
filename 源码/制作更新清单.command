@@ -9,10 +9,19 @@ hdiutil verify -quiet "$img"; hdiutil attach "$img" -readonly -nobrowse -mountpo
 bundle="$m/如流.app"; codesign --verify --deep --strict --all-architectures "$bundle"
 readkey(){ /usr/libexec/PlistBuddy -c "Print $1" "$bundle/Contents/Info.plist"; }
 [[ $(readkey CFBundleIdentifier) = cn.shengru.dictation && $("$tools/generate_keys" --account "$account" -p) = "$(readkey SUPublicEDKey)" ]] || { echo '更新签名与这份应用不一致。' >&2; exit 1; }
+# Once a Developer ID build has shipped, an update built in a fresh folder must still satisfy its identity.
+# Release machines can supply the previous distribution bundle; the canonical local installation is the default.
+previous=${PREVIOUS_APP:-/Applications/如流.app}
+if [[ -n ${PREVIOUS_APP:-} ]] && [[ $(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$previous/Contents/Info.plist" 2>/dev/null || :) != cn.shengru.dictation ]]; then echo '指定的文件不是上一版如流，未生成更新清单。' >&2; exit 1; fi
+if [[ -d "$previous" && $(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$previous/Contents/Info.plist") = cn.shengru.dictation ]] &&
+   codesign --verify --strict --all-architectures -R='anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$previous" 2>/dev/null; then
+  dr=$(codesign -d -r- "$previous" 2>&1 | sed -nE 's/^([#] )?designated => //p')
+  [[ -n $dr ]] && codesign --verify --strict --all-architectures -R="$dr" "$bundle" || { echo '新版与上一版的开发者签名不一致，未生成更新清单。' >&2; exit 1; }
+fi
 v=$(readkey CFBundleVersion); short=$(readkey CFBundleShortVersionString); os=$(readkey LSMinimumSystemVersion); [[ $v =~ ^[0-9]+$ && $short =~ ^[0-9.]+$ && $os =~ ^[0-9.]+$ ]] || exit 3
 sig=$("$tools/sign_update" --account "$account" -p "$img"); "$tools/sign_update" --account "$account" --verify "$img" "$sig"
 size=$(stat -f%z "$img"); date_rfc=$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')
-# Existing 1.0 clients accept this immutable legacy asset name only. Publish it as a byte-identical alias.
+# Use one immutable asset for all versions, including older clients that only accept Shengru.dmg.
 notes=$(readkey PhraseFlowReleaseNotes | sed 's/\&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')
 cat >"$t/appcast.xml" <<XML
 <?xml version="1.0" encoding="UTF-8"?>

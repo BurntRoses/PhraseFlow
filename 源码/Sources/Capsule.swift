@@ -266,7 +266,7 @@ struct CapsuleView: View {
                 .frame(height: CapsuleMetrics.header).background(Color.inkMint.opacity(0.12), in: Capsule())
             }.buttonStyle(.plain).foregroundStyle(Color.inkMint).keyCue().help("在这里重听并校正用词")
           }
-          if desk.awaitingReview { CapsuleAction(desk.canSendReviewed ? "确认并输入" : "确认定稿",primary:true,action:desk.confirmReview) }
+          if desk.awaitingReview { CapsuleAction(desk.canSendReviewed ? "确认并输入" : "确认定稿",primary:true,action:desk.confirmReview).help(desk.reviewKeyHint) }
           if followUp {
             capsuleButton(desk.copied ? "checkmark" : "doc.on.doc",desk.copyLabel){desk.copyCurrent()}
             capsuleButton("pencil", "修改正文"){desk.editPanelResult()}
@@ -373,7 +373,7 @@ private struct PanelEditActions: View {
   var body:some View {
     HStack(spacing:6) {
       CapsuleAction("取消",action:d.cancelEdit)
-      CapsuleAction(d.canSendReviewed ? "确认并输入" : "保存",primary:true,action:d.confirmReview).disabled(d.draft.trimmed.isEmpty || d.confirming)
+      CapsuleAction(d.canSendReviewed ? "确认并输入" : "保存",primary:true,action:d.confirmReview).help(d.reviewKeyHint).disabled(d.draft.trimmed.isEmpty || d.confirming)
     }.fixedSize()
   }
 }

@@ -4,13 +4,14 @@
 
 Mac 上的本地中英文听写。把光标放进输入框，按住**右 ⌘** 说话，松开完成听写。要连续说一段，短按开始，再按结束。不用打开主窗口。
 
-[下载 PhraseFlow.dmg](https://github.com/BurntRoses/shengru/releases/download/v1.1.0/PhraseFlow.dmg) · [版本说明](https://github.com/BurntRoses/shengru/releases/tag/v1.1.0) · [English](#english)
+[下载如流（DMG）](https://github.com/BurntRoses/shengru/releases/download/v1.1.1/Shengru.dmg) · [版本说明](https://github.com/BurntRoses/shengru/releases/tag/v1.1.1) · [English](#english)
 
 <img src="docs/frost.png" width="570" alt="如流听写悬浮窗，当前行清晰显示，上一行稍淡">
 
 ## 听写与改词
 
 - **原位输入**：在微信等应用中，先点要写的输入框，按住右 ⌘ 说话，松开写入草稿，不发送消息。点悬浮窗不会丢掉原输入框。能确认还是同一输入框时，听写跟随新的光标位置；换到另一个输入框时，定稿留在如流。
+- **快捷审阅**：松开右 ⌘ 后可改字，再短按右 ⌘ 确认输入。连续听写时，短按结束并确认；点浮窗的停止按钮则先保留草稿。
 - **逐字母听写**：说 `G P T`、`P D F`，定稿写作 `GPT`、`PDF`。`Chat G P T` 写作 `ChatGPT`，普通英文句子保留词间空格。
 - **同音纠偏**：结合本句用词、相邻分句和词库核对写法。证据一致时直接用在首次定稿；读音有歧义时保留候选。
 - **长段听写**：悬浮窗正文最多两行。上翻时保持阅读位置，回到底部再跟随新字。停顿只影响标点，换话题或明确列举时才分段。
@@ -52,7 +53,7 @@ Mac 上的本地中英文听写。把光标放进输入框，按住**右 ⌘** �
 
 ## 安装与模型
 
-1. 打开 **PhraseFlow.dmg**，双击镜像里唯一的「如流」，点 **安装并打开**。安装完成会自动进入首次引导，无需再去访达找。支持 macOS 14 及以上，兼容 Apple 芯片和 Intel。
+1. 打开下载的 **DMG 安装镜像**，双击镜像里唯一的「如流」，点 **安装并打开**。安装完成会自动进入首次引导，无需再去访达找。支持 macOS 14 及以上，兼容 Apple 芯片和 Intel。
 2. 在引导中允许麦克风、辅助功能和输入监控，再选择是否保存文字与录音，点右下角的「进入听写」。首页显示当前可用的快捷键，也可以点「在此试说」。还没允许输入监控时，可用 **Control + Shift + 空格** 听写。
 3. 周围较吵时，可以在录音期间点按菜单栏的麦克风图标，在支持的设备上选择「麦克风模式 → 语音突显」。
 4. 安装包只含「均衡听写」，首次使用不用下载。需要更快出字、更长听写窗口或更大模型时，在「设置 → 模型」点「下载」，装好后点「使用」。听写和复听均可离线进行。
@@ -69,16 +70,22 @@ Mac 上的本地中英文听写。把光标放进输入框，按住**右 ⌘** �
 
 </details>
 
-**当前下载：1.1.0 候选版，尚未通过 Apple 公证。** macOS 可能拦截首次启动；更新后可能需要重新授予系统权限。见 [Apple 的首次打开说明](https://support.apple.com/zh-cn/102445)。
+**当前下载：1.1.1 候选版，尚未通过 Apple 公证。** macOS 可能拦截首次启动；更新说明后会列出需要重新开启的权限。若「辅助功能」已勾选但仍无法输入，在系统设置中移除旧条目，再添加「应用程序」中正在使用的如流。无需卸载或删除记录。见 [Apple 的首次打开说明](https://support.apple.com/zh-cn/102445)。
 
 也可以用终端安装，完成后会自动打开。已经安装时，只打开已有的如流：
 
 ```sh
-git clone --depth 1 --branch v1.1.0 https://github.com/BurntRoses/shengru.git PhraseFlow
+git clone --depth 1 --branch v1.1.1 https://github.com/BurntRoses/shengru.git PhraseFlow
 bash PhraseFlow/install.sh
 ```
 
 更新时打开「设置 → 更新」查看大小、说明和进度。同一页可以卸载，选择保留或删除本机资料。手动从旧版「语音输入」升级时，只替换「应用程序」里的旧应用即可保留资料。
+
+<details><summary>更新后补开权限</summary>
+
+<img src="docs/update-permissions.png" width="580" alt="更新说明后的听写权限窗口；已允许的项目会跳过。">
+
+</details>
 
 ## 和其他听写方式有什么不同？
 
@@ -103,6 +110,6 @@ Click a past transcript to edit it. Removed text appears in red and new text in 
 
 One balanced model is bundled; four others are optional downloads. Replay saved audio to check a word, or add names and terms to your personal vocabulary. Dictation, recordings and vocabulary stay on your Mac.
 
-[Download PhraseFlow 1.1.0](https://github.com/BurntRoses/shengru/releases/download/v1.1.0/PhraseFlow.dmg). Open the disk image, double-click **如流**, then choose **安装并打开** (Install and Open). The installed app opens the first-run guide. The terminal installer also opens the app when it finishes. For macOS 14+ on Apple silicon and Intel; interface in Simplified Chinese. **This pre-release is not Apple-notarized; macOS may block its first launch, and permissions may need to be granted again after an update.** See [Apple’s first-launch guidance](https://support.apple.com/en-us/102445).
+[Download PhraseFlow 1.1.1](https://github.com/BurntRoses/shengru/releases/download/v1.1.1/Shengru.dmg). Open the disk image, double-click **如流**, then choose **安装并打开** (Install and Open). The installed app opens the first-run guide. The terminal installer also opens the app when it finishes. With review enabled, release to edit and tap the dictation key to approve the draft. For macOS 14+ on Apple silicon and Intel; interface in Simplified Chinese. **This pre-release is not Apple-notarized; macOS may block its first launch, and the app will guide you through any permissions that need to be granted again after updating.** See [Apple’s first-launch guidance](https://support.apple.com/en-us/102445).
 
 [构建脚本 / Build script](源码/构建.command) · [第三方许可 / Notices](源码/Resources/Licenses)

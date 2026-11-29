@@ -69,7 +69,7 @@ import UniformTypeIdentifiers
         guard let self, self.welcome == nil, !self.desk.options.welcomed else { return }
         self.onboard()
       }
-    } else if showHighlights { open(.dictate) }
+    } else if showHighlights || desk.updates.needsPermissionReminder { open(.dictate) }
     desk.updates.check(quiet:true)
   }
   private func installMenu() {
@@ -213,16 +213,38 @@ import UniformTypeIdentifiers
     Self.present(w)
   }
   private func presentReleaseIfNeeded() {
-    guard let w=window, NSApp.isActive,w.isKeyWindow,w.isVisible,w.attachedSheet == nil,
-          welcome?.isVisible != true,desk.options.welcomed,desk.allowsUpdateRestart,desk.phase == .idle,
-          showHighlights || (desk.updates.announceOffer && desk.updates.hasBadge) else {return}
-    let highlights=showHighlights
-    let sheet=NSWindow(contentRect:NSRect(x:0,y:0,width:445,height:240),styleMask:[.titled],backing:.buffered,defer:false)
-    sheet.title=highlights ? "新版特性" : "如流更新"; sheet.isReleasedWhenClosed=false
-    let view=ReleaseSheet(d:desk,updates:desk.updates,highlights:highlights) { [weak w,weak sheet] in if let sheet { w?.endSheet(sheet) } }
-    let host=NSHostingView(rootView:view);sheet.contentView=host; sheet.setContentSize(host.fittingSize);releaseWindow=sheet
-    if highlights {showHighlights=false;desk.updates.sawHighlights()} else {desk.updates.announceOffer=false}
-    w.beginSheet(sheet){[weak self] _ in self?.releaseWindow=nil}
+    guard let w=window, NSApp.isActive,w.isKeyWindow,w.isVisible,w.attachedSheet == nil,releaseWindow == nil,
+          welcome?.isVisible != true,desk.options.welcomed,desk.allowsUpdateRestart,desk.phase == .idle else {return}
+    let updates=desk.updates, page:ReleasePage
+    if showHighlights { page = .highlights }
+    else if updates.needsPermissionReminder {
+      let missing=desk.missingPermissions
+      guard !missing.isEmpty else {updates.finishPermissionReminder();return};page = .permissions(missing)
+    } else if updates.stage == .found, updates.announceOffer, let offer=updates.offer {
+      guard !(desk.page == .settings && desk.settingsSection == .updates) else {updates.announceOffer=false;return}
+      page = .offer(offer,updates.installTitle);updates.announceOffer=false
+    } else {return}
+    let sheet=NSWindow(contentRect:NSRect(x:0,y:0,width:444,height:240),styleMask:[.titled],backing:.buffered,defer:false)
+    switch page {case .highlights: sheet.title="新版特性";case .permissions:sheet.title="听写权限";case .offer:sheet.title="如流更新"}
+    sheet.isReleasedWhenClosed=false
+    var choice:ReleaseAction?
+    let host=NSHostingView(rootView:ReleaseSheet(d:desk,page:page){ [weak w,weak sheet] action in
+      guard choice == nil, let w, let sheet, w.attachedSheet === sheet else {return}
+      choice=action; w.endSheet(sheet)
+    });sheet.contentView=host;sheet.setContentSize(host.fittingSize);releaseWindow=sheet
+    w.beginSheet(sheet){ [weak self,weak sheet] _ in
+      guard let self else {return};sheet?.orderOut(nil);self.releaseWindow=nil
+      // Only hand off after AppKit has detached its own sheet, including an already-staged update.
+      DispatchQueue.main.async {
+        switch choice {
+        case .install: self.updatesPage();updates.install()
+        case .ignore: updates.ignore()
+        case .next: self.showHighlights=false; self.desk.refresh();updates.sawHighlights(missingPermissions:!self.desk.missingPermissions.isEmpty);self.presentReleaseIfNeeded()
+        case .done: updates.finishPermissionReminder()
+        case .later,nil: break
+        }
+      }
+    }
   }
   private func removeInstallation() {
     guard desk.allowsUpdateRestart,!desk.updates.busy else { return }
@@ -244,6 +266,7 @@ import UniformTypeIdentifiers
   func windowWillClose(_ notification: Notification) { desk?.stopAudio(); desk?.previewing = false }
   func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
     if removingApp { return .terminateNow }
+    if let d=desk, d.restartingForUpdate && !d.allowsUpdateRestart {d.updates.allowRestartRetry();return .terminateCancel}
     if finishingForQuit { return .terminateLater }
     if let d = desk, d.recordingBusy {
       if d.reviewBeforeStopping {

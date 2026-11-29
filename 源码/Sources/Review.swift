@@ -305,14 +305,15 @@ struct CaptureWave: View {
 struct CaptureCaption: View {
   @ObservedObject var d:Desk
   private var instruction:String {
+    if d.awaitingReview { return d.status == "待审阅" ? d.reviewKeyHint : d.status }
     if !d.allowMic {return "允许使用麦克风，就能试说第一句。"}
     if d.preparing {return "正在准备听写…"}
     if !d.keyConnected {return "点下方麦克风开始，再点一次结束。"}
     if !d.options.autoInsert || !d.allowInsert {return "按住说话，松开后在如流查看文字。"}
-    return d.options.reviewFirst ? "点进输入框，按住说话，松开后审阅。" : "点进输入框，按住说话，松开即输入。"
+    return d.options.reviewFirst ? "按住说话，松开审阅，再短按确认输入。" : "点进输入框，按住说话，松开即输入。"
   }
   var body:some View {
-    Text(d.phase == .listen ? clockText(d.seconds) + (d.handsFree ? " · 再按一次结束" : "") : instruction)
+    Text(d.phase == .listen ? clockText(d.seconds) + (d.handsFree ? (d.reviewBeforeStopping ? " · 再按确认" : " · 再按结束") : "") : instruction)
       .font(.callout).foregroundStyle(.secondary).monospacedDigit()
   }
 }

@@ -87,7 +87,7 @@ struct WelcomeView: View {
           Text(d.options.trigger.rawValue).font(.system(size: 24, weight: .semibold, design: .rounded))
         }
         VStack(alignment: .leading, spacing: 4) {
-          Text("按住说话，松开输入").font(.headline)
+          Text(d.options.reviewFirst ? "按住说话，松开审阅" : "按住说话，松开输入").font(.headline)
           if d.options.shortToggle { Text("连续听写：短按开始，再按结束。").font(.callout).foregroundStyle(.secondary) }
         }
         Divider()
@@ -116,18 +116,36 @@ struct WelcomeView: View {
   }
 }
 
+enum ReleasePage { case offer(AppUpdates.Release, String), highlights, permissions([Access]) }
+enum ReleaseAction { case later, install, ignore, next, done }
+
 struct ReleaseSheet:View {
   @ObservedObject var d:Desk
-  @ObservedObject var updates:AppUpdates
-  let highlights:Bool, close:()->Void
+  let page:ReleasePage, choose:(ReleaseAction)->Void
+  private func button(_ title:String,_ action:ReleaseAction,primary:Bool=false)->some View {
+    Button(title){choose(action)}.deskAction(primary:primary)
+  }
   var body:some View {
     VStack(alignment:.leading,spacing:16) {
-      if highlights {
-        HStack { BrandBadge(size:50); VStack(alignment:.leading,spacing:4){ Text("如流已更新").font(.title2.bold());Text(AppUpdates.installed.label).foregroundStyle(.secondary) } }
-        Divider();Text(AppUpdates.installed.notes).font(.body).lineSpacing(4).fixedSize(horizontal:false,vertical:true)
-      } else {UpdatePane(d:d,updates:updates)}
-      HStack {Spacer();Button(highlights ? "开始使用" : updates.stage == .found ? "稍后再说" : "关闭"){close()}.deskAction(primary:highlights)}
+      switch page {
+      case .highlights:
+        header("如流已更新",AppUpdates.installed.label)
+        Divider();Text(AppUpdates.installed.notes).lineSpacing(4).fixedSize(horizontal:false,vertical:true)
+        HStack {Spacer();button(d.missingPermissions.isEmpty ? "开始使用" : "继续设置权限",.next,primary:true).keyboardShortcut(.defaultAction)}
+      case .permissions(let entries):
+        header("听写权限",nil)
+        Surface(inset:14) {ForEach(Array(entries.enumerated()),id:\.element){index,access in
+          if index>0 {Divider()};PermissionLine(d:d,access:access,emphasized:d.missingPermissions.first == access)
+        }}
+        HStack {Spacer();if d.missingPermissions.isEmpty {button("完成",.done,primary:true).keyboardShortcut(.defaultAction)} else {button("稍后设置",.done)}}
+      case .offer(let offer,let installTitle):
+        header("如流有新版本",offer.label + (offer.bytes>0 ? " · " + ByteCountFormatter.string(fromByteCount:Int64(clamping:offer.bytes),countStyle:.file) : ""))
+        if !offer.notes.isEmpty {Divider();Text(offer.notes).lineSpacing(4).fixedSize(horizontal:false,vertical:true)}
+        HStack {button("忽略此版本",.ignore);Spacer();button("稍后再说",.later);button(installTitle,.install,primary:true).keyboardShortcut(.defaultAction)}
+      }
     }.padding(20).frame(width:444).fixedSize(horizontal:false,vertical:true).tint(.inkMint).workspaceKeyboard()
-      .onChange(of:updates.stage){old,new in if !highlights && old == .found && new == .idle {close()} }
+  }
+  private func header(_ title:String,_ detail:String?)->some View {
+    HStack(spacing:12){BrandBadge(size:46);VStack(alignment:.leading,spacing:3){Text(title).font(.title2.bold());if let detail {Text(detail).foregroundStyle(.secondary)}}}
   }
 }

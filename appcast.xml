@@ -2,16 +2,15 @@
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
 --><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
  <channel><title>如流 · PhraseFlow</title><link>https://github.com/BurntRoses/shengru</link><description>macOS</description>
-  <item><title>如流 1.1.0</title><pubDate>Sun, 29 Nov 2026 17:11:10 +0000</pubDate>
-   <sparkle:version>31</sparkle:version><sparkle:shortVersionString>1.1.0</sparkle:shortVersionString><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-   <description sparkle:descriptionFormat="plain-text">完成引导就能试说第一句。首页显示当前可用的快捷键。
-全屏听写时，浮窗跟随输入框所在的屏幕；移动光标后仍可在原框输入。
-历史记录也能边改边看删改对照，保存后才会记住更正。
-新增 343 个常用词条。逐字母口述 GPT、PDF 等缩写，首次定稿即可连写。</description>
-   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.0/Shengru.dmg" type="application/octet-stream" length="157257342" sparkle:edSignature="p5gq/H1BvS5v6dvbEU1B47uAtWcnFOV607ZPP2BbQXuer4OToefnk5PNRtW7KdsxUhkd81D6w1hPYPL1g25pCQ=="></enclosure>
+  <item><title>如流 1.1.1</title><pubDate>Sun, 29 Nov 2026 18:39:18 +0000</pubDate>
+   <sparkle:version>32</sparkle:version><sparkle:shortVersionString>1.1.1</sparkle:shortVersionString><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+   <description sparkle:descriptionFormat="plain-text">更新后，只需重新开启尚未生效的听写权限。历史、词库和设置照常保留。
+开启输入前审阅后，松开可修改，再短按听写键即可确认输入。连续听写时，短按结束并确认。
+更新进度移到设置页，重启不再被更新提醒挡住。</description>
+   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.1/Shengru.dmg" type="application/octet-stream" length="157312068" sparkle:edSignature="IxNSMoQEANlXEiu3xjxLXtuYPObcz45lDaAVHurdFOzbXJ6IPKYtvg/QWhYgQzJVCdG9o7dHqb+exig7rzRqDw=="></enclosure>
   </item>
  </channel>
 </rss><!-- sparkle-signatures:
-edSignature: KsYeHv68GjDJSA4yG4qOZW58WrA5apbTBCNDDUmbYvohznccf30AJUKQxuLzTWyiqQ2BLSn5dLugDYvu30nWCg==
-length: 1472
+edSignature: JH4oFcA62dPHiws8V8Np4cqPSNJX8fXj1MwATMTdE/7jxlQXLntluDfYr73E4ZNjP8ShkquSakJAkgBu+rExCA==
+length: 1422
 -->

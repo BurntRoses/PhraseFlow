@@ -348,7 +348,9 @@ struct FieldSurface: View {
 struct PermissionLine: View {
   @ObservedObject var d: Desk
   let access: Access
+  var emphasized = false
   @LocalState private var micTip=false
+  @LocalState private var accessHelp=false
   var symbol: String {
     switch access {
     case .microphone: return "mic"
@@ -368,6 +370,14 @@ struct PermissionLine: View {
       VStack(alignment: .leading, spacing: 3) {
         HStack(spacing:5) {Text(access.title).font(.system(size:13,weight:.medium));if access == .microphone {
           Button {micTip.toggle()} label:{Image(systemName:"info.circle").foregroundStyle(.secondary)}.buttonStyle(.plain).accessibilityLabel("减少背景噪声").help("减少背景噪声").popover(isPresented:$micTip){VStack(alignment:.leading,spacing:5){Text("减少背景噪声").font(.headline);Text("录音时，点按菜单栏的麦克风图标。如果有“麦克风模式”，可选择“语音突显”。").fixedSize(horizontal:false,vertical:true)}.padding(14).frame(width:240)}
+        } else if access == .insertText && !d.allowInsert {
+          Button { accessHelp.toggle() } label: {Image(systemName:"questionmark.circle").foregroundStyle(.secondary)}
+            .buttonStyle(.plain).accessibilityLabel("辅助功能已打开但没有生效").help("已打开但没有生效？")
+            .popover(isPresented:$accessHelp){VStack(alignment:.leading,spacing:9){
+              Text("已打开但没有生效？").font(.headline)
+              Text("在系统设置的“辅助功能”中，选中旧的如流，点减号移除。再点加号，选择“应用程序”中正在使用的如流并打开开关。若系统提示重新打开，请确认。").fixedSize(horizontal:false,vertical:true)
+              if let url=Installation.installedURL {Button("在访达中显示如流"){NSWorkspace.shared.activateFileViewerSelecting([url])}.deskAction()}
+            }.padding(14).frame(width:264)}
         }}
         Text(access.purpose).font(.caption).foregroundStyle(.secondary).fixedSize(
           horizontal: false, vertical: true)
@@ -382,7 +392,7 @@ struct PermissionLine: View {
         case .waiting: Text("等待允许").font(.callout).foregroundStyle(.secondary)
         case .ask, .settings:
           Button(step == .ask ? "允许…" : "打开设置") { d.perform(step, for: access) }
-            .deskAction().accessibilityLabel(step == .ask ? "允许" + access.title : "打开" + access.title + "设置")
+            .deskAction(primary:emphasized).accessibilityLabel(step == .ask ? "允许" + access.title : "打开" + access.title + "设置")
         }
       }.frame(minWidth: 80, alignment: .trailing)
     }.frame(minHeight: 46)

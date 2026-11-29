@@ -199,7 +199,8 @@ final class Desk: ObservableObject {
   let audio: SessionAudio
   let mic: CaptureDevice
   let key = Hotkey()
-  private enum Press { case start(TimeInterval), stop }
+  private enum Press { case start(TimeInterval), stop(TimeInterval), approve(UUID, TimeInterval) }
+  private var approvedTake: UUID?
   private var target: InputTarget?, session: UUID?, press: Press?, tag = UUID(),
     runOptions = Options(), runTerms: [Term] = []
   var capsuleTextID: UUID { tag }
@@ -221,6 +222,7 @@ final class Desk: ObservableObject {
     key.down = { [weak self] in self?.pressed(at:$0) }
     key.up = { [weak self] in self?.released(at:$0) }
     key.cancel = { [weak self] in
+      self?.press=nil; self?.approvedTake=nil
       if self?.phase == .listen || self?.phase == .finish {
         self?.end(cancel: true)
       } else if self?.phase == .result || self?.phase == .notice {
@@ -228,10 +230,10 @@ final class Desk: ObservableObject {
       }
     }
     key.chord = { [weak self] in
-      guard let self, let gesture=self.press, self.phase == .listen else {return}
+      guard let self, let gesture=self.press else {return}
       self.press=nil
       // Using a right modifier as part of another shortcut is not a stop tap.
-      if case .start = gesture {self.end(cancel:true)}
+      if case .start = gesture, self.phase == .listen {self.end(cancel:true)}
     }
     mic.onInterruption = { [weak self] in self?.end(cancel: false) }
   }
@@ -308,6 +310,12 @@ final class Desk: ObservableObject {
     if options.autoInsert && !allowInsert { return "在其他应用中输入需要辅助功能权限" }
     return options.autoInsert ? "可在光标处听写" : "自动输入已关闭"
   }
+  var missingPermissions: [Access] {
+    var needed: [Access] = [.microphone]
+    if options.autoInsert { needed.append(.insertText) }
+    if !options.trigger.registered { needed.append(.keyboard) }
+    return needed.filter { permissionStep($0) != .allowed }
+  }
   func permissionStep(_ access: Access) -> Access.Step {
     access.step(granted: access == .insertText ? allowInsert : allowKey, mic: microphoneStatus,
                 asked: prompted.contains(access), pending: requestingMic)
@@ -329,9 +337,17 @@ final class Desk: ObservableObject {
     }
   }
   func pressed(at time:TimeInterval = ProcessInfo.processInfo.systemUptime) {
+    guard press == nil, !confirming, !restartingForUpdate else { return }
     if phase == .listen && handsFree {
-      press = .stop
-      if activeTrigger.registered {target?.noteStopKey()}
+      press = .stop(time)
+      if activeTrigger.registered {target?.noteShortcutKey()}
+      return
+    }
+    // Approval belongs to this one recording, even if decoding ends between key-down and key-up.
+    if let id = awaitingReview ? heldReview?.id : (phase == .finish && runOptions.reviewFirst && !skipDelivery ? session : nil) {
+      guard reviewShortcutAvailable else {return}
+      press = .approve(id,time)
+      if activeTrigger.registered { (target ?? heldReview?.target as? InputTarget)?.noteShortcutKey() }
       return
     }
     guard phase != .finish && phase != .listen else { return }
@@ -340,8 +356,18 @@ final class Desk: ObservableObject {
   }
   func released(at time:TimeInterval = ProcessInfo.processInfo.systemUptime) {
     let gesture=press; press = nil
+    if case let .approve(id,down) = gesture {
+      guard (0...0.45).contains(time-down), reviewShortcutAvailable else {return}
+      if awaitingReview, heldReview?.id == id { approveReview(id) }
+      else if phase == .finish, session == id, !skipDelivery { approvedTake=id }
+      return
+    }
     guard phase == .listen else { return }
-    if case .stop = gesture { end(cancel:false); return }
+    if case let .stop(down) = gesture {
+      // An explicit stop tap approves continuous dictation; a stop button or a held-key release leaves a draft.
+      if runOptions.reviewFirst && (0...0.45).contains(time-down) && reviewShortcutAvailable { approvedTake=session }
+      end(cancel:false); return
+    }
     guard case let .start(t) = gesture else { return }
     // Focus discovery and first-draw layout may outlast a real tap. Measure the key,
     // not the time the main thread took to deliver its release.
@@ -352,6 +378,23 @@ final class Desk: ObservableObject {
     } else {
       end(cancel: short)
     }
+  }
+  private var reviewShortcutAvailable: Bool {
+    !confirming && historyDraft == nil && rehearing?.stage != .working && NSApp?.modalWindow == nil
+      && NSApp?.windows.contains(where:{$0.attachedSheet != nil}) != true
+      && (NSApp?.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() != true
+  }
+  var reviewKeyHint: String {
+    if heldReview?.options.autoInsert == true && options.autoInsert && !canSendReviewed {return "点按保留定稿，不输入其他应用"}
+    return "短按" + activeTrigger.rawValue + (canSendReviewed ? "，确认并输入" : "，确认定稿")
+  }
+  private func approveReview(_ id: UUID) {
+    guard heldReview?.id == id, awaitingReview, reviewShortcutAvailable else {return}
+    // Do not silently turn a requested insertion into a local save. Keep the draft editable if the recipient is lost.
+    if heldReview?.options.autoInsert == true && options.autoInsert && !canSendReviewed {
+      status = allowInsert ? "未找到原输入框，定稿已保留" : "自动输入需要辅助功能权限"; onChange?(); return
+    }
+    confirmReview()
   }
   func toggle() {
     if phase == .listen { end(cancel: false) } else if phase != .finish { begin(held: false) }
@@ -366,7 +409,7 @@ final class Desk: ObservableObject {
   }
   var deliveryHint:String? {
     guard phase == .listen, let target else { return nil }
-    if runOptions.reviewFirst {return "先审阅"}
+    if runOptions.reviewFirst {return handsFree ? "再按确认" : "松开审阅"}
     guard runOptions.autoInsert, allowInsert, target.acceptsLiveDictation, let name=target.appName else {return nil}
     return "→ " + name
   }
@@ -419,7 +462,7 @@ final class Desk: ObservableObject {
     previewing = false
     screen = target?.displayArea ?? PanelSpace().foregroundDisplay()?.frame ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }?.frame
     let id = UUID()
-    session = id
+    session = id; approvedTake=nil
     followUp=nil;pendingPicks=nil
     skipDelivery = false
     tag = id
@@ -506,7 +549,7 @@ final class Desk: ObservableObject {
   // keep normal history preferences, and leave a review-first take uncommitted.
   func interruptCapture(then complete: (() -> Void)? = nil) {
     guard recordingBusy, let id = session else { complete?(); return }
-    skipDelivery = true
+    skipDelivery = true; approvedTake=nil; press=nil
     if let complete { afterStop = complete }
     if phase == .listen { end(cancel:false) }
     else if tailTimer != nil { tailTimer?.cancel(); finishCapture(id) }
@@ -517,7 +560,7 @@ final class Desk: ObservableObject {
     press = nil; handsFree = false; level = 0
     if cancel {
       tailTimer?.cancel(); tailTimer = nil; mic.stop()
-      session = nil; target = nil; tag = UUID(); phase = .idle
+      session = nil; target = nil; approvedTake=nil; tag = UUID(); phase = .idle
       audio.end(id, cancel:true) { _ in }
       onChange?(); onMenu?(); didStop(); return
     }
@@ -548,6 +591,7 @@ final class Desk: ObservableObject {
     _ heard: Heard, text final: String, id: UUID, options opts: Options,
     target to: ReviewRecipient?, conversation context: UUID?, destination: String
   ) {
+    let approved = approvedTake == id; approvedTake=nil
     pending?.cancel(); followUp=nil; pendingPicks=nil
     guard Self.hasWords(final) else {
       if let u = heard.audio { try? FileManager.default.removeItem(at: u) }
@@ -578,6 +622,7 @@ final class Desk: ObservableObject {
       self.status = "待审阅"
       self.icon = "pencil.line"
       self.needsCopy = false
+      if approved { approveReview(id); if !awaitingReview {return} }
       self.flashReview(id)
       self.onChange?()
       self.onMenu?()
