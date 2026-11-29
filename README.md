@@ -4,7 +4,7 @@
 
 Mac 上的本地中英文听写。把光标放进输入框，按住**右 ⌘** 说话，松开完成听写。要连续说一段，短按开始，再按结束。不用打开主窗口。
 
-[下载 PhraseFlow.dmg](https://github.com/BurntRoses/shengru/releases/download/v1.0.0-build.28/PhraseFlow.dmg) · [版本说明](https://github.com/BurntRoses/shengru/releases/tag/v1.0.0-build.28) · [English](#english)
+[下载 PhraseFlow.dmg](https://github.com/BurntRoses/shengru/releases/download/v1.0.0-build.29/PhraseFlow.dmg) · [版本说明](https://github.com/BurntRoses/shengru/releases/tag/v1.0.0-build.29) · [English](#english)
 
 <img src="docs/frost.png" width="570" alt="如流听写悬浮窗，当前行清晰显示，上一行稍淡">
 
@@ -56,12 +56,12 @@ Mac 上的本地中英文听写。把光标放进输入框，按住**右 ⌘** �
 | :---: | :---: |
 | <img src="docs/welcome.png" alt="欢迎使用如流本地语音输入，下一步设置权限"> | <img src="docs/models.png" alt="均衡听写使用中，其余四款模型可按需下载"> |
 
-**当前下载：1.0.0 候选版，尚未获 Apple 公证。** 首次打开可能出现系统提示，更新后可能需要重新授权。见 [Apple 的首次打开说明](https://support.apple.com/zh-cn/102445)。
+**当前下载：1.0.0 候选版，尚未通过 Apple 公证。** macOS 可能拦截首次启动；更新后可能需要重新授予系统权限。见 [Apple 的首次打开说明](https://support.apple.com/zh-cn/102445)。
 
 也可以用终端安装，完成后会自动打开。已经安装时，只打开已有的如流：
 
 ```sh
-git clone --depth 1 --branch v1.0.0-build.28 https://github.com/BurntRoses/shengru.git PhraseFlow
+git clone --depth 1 --branch v1.0.0-build.29 https://github.com/BurntRoses/shengru.git PhraseFlow
 bash PhraseFlow/install.sh
 ```
 
@@ -86,6 +86,6 @@ When alternate spellings are available, open the suggestions or choose Done to k
 
 One balanced model is bundled; four others are optional downloads. Replay saved audio to check a word, or add names and terms to your personal vocabulary. Dictation, recordings and vocabulary stay on your Mac.
 
-[Download PhraseFlow 1.0.0](https://github.com/BurntRoses/shengru/releases/download/v1.0.0-build.28/PhraseFlow.dmg). Open the disk image, double-click **如流**, then choose **安装并打开** (Install and Open). The installed app opens the first-run guide. The terminal installer also opens the app when it finishes. For macOS 14+ on Apple silicon and Intel; interface in Simplified Chinese. **This pre-release is not Apple-notarized.** See [Apple’s first-launch guidance](https://support.apple.com/en-us/102445).
+[Download PhraseFlow 1.0.0](https://github.com/BurntRoses/shengru/releases/download/v1.0.0-build.29/PhraseFlow.dmg). Open the disk image, double-click **如流**, then choose **安装并打开** (Install and Open). The installed app opens the first-run guide. The terminal installer also opens the app when it finishes. For macOS 14+ on Apple silicon and Intel; interface in Simplified Chinese. **This pre-release is not Apple-notarized; macOS may block its first launch, and permissions may need to be granted again after an update.** See [Apple’s first-launch guidance](https://support.apple.com/en-us/102445).
 
 [构建脚本 / Build script](源码/构建.command) · [第三方许可 / Notices](源码/Resources/Licenses)

@@ -184,7 +184,7 @@ import UniformTypeIdentifiers
   private func onboard() {
     if let welcome, welcome.isVisible { Self.present(welcome); return }
     let w = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 460, height: 365), styleMask: [.titled, .closable],
+      contentRect: NSRect(x: 0, y: 0, width: 460, height: 369), styleMask: [.titled, .closable],
       backing: .buffered, defer: false)
     w.title = "如流使用引导"
     w.titleVisibility = .hidden
@@ -199,7 +199,7 @@ import UniformTypeIdentifiers
     }
     let root = NSHostingView(rootView: v)
     w.contentView = root
-    w.setContentSize(root.fittingSize)
+    w.setContentSize(NSSize(width: 460, height: 369))
     w.center()
     welcome = w
     Self.present(w)
