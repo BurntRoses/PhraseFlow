@@ -63,7 +63,13 @@ import UniformTypeIdentifiers
       }
     }
     showHighlights=desk.updates.needsHighlights(firstUse:!desk.options.welcomed)
-    if !desk.options.welcomed { onboard() } else if showHighlights { open(.dictate) }
+    if !desk.options.welcomed {
+      // Present after Launch Services has handed activation to the installed copy. Reopen may have already done so.
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.welcome == nil, !self.desk.options.welcomed else { return }
+        self.onboard()
+      }
+    } else if showHighlights { open(.dictate) }
     desk.updates.check(quiet:true)
   }
   private func installMenu() {
@@ -184,7 +190,7 @@ import UniformTypeIdentifiers
   private func onboard() {
     if let welcome, welcome.isVisible { Self.present(welcome); return }
     let w = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 460, height: 369), styleMask: [.titled, .closable],
+      contentRect: NSRect(origin: .zero, size: WelcomeView.size), styleMask: [.titled, .closable],
       backing: .buffered, defer: false)
     w.title = "如流使用引导"
     w.titleVisibility = .hidden
@@ -198,8 +204,9 @@ import UniformTypeIdentifiers
       if let w=s.window, w.isVisible { Self.present(w) } else { NSApp.hide(nil) }
     }
     let root = NSHostingView(rootView: v)
+    root.sizingOptions = []
     w.contentView = root
-    w.setContentSize(NSSize(width: 460, height: 369))
+    w.setContentSize(WelcomeView.size)
     w.center()
     welcome = w
     Self.present(w)

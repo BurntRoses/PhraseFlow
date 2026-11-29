@@ -24,13 +24,13 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>29</string>
+	<string>30</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>PhraseFlowReleaseNotes</key>
 	<string>全屏时，听写浮窗可以贴近屏幕上下边缘。点浮窗不会丢失原输入框；在同一输入框挪动光标后，仍可继续听写。
 	有其他写法时，可查看建议或直接收起。鼠标移到某个候选上，点右侧的小叉，只移除这条建议。
-	首次引导三页的主按钮位置和尺寸保持一致，切换步骤时页面不再跳动。</string>
+	首次引导的主按钮始终在右下角。返回上一步或查看权限时，按钮不会移动。</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>

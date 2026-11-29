@@ -2,15 +2,15 @@
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
 --><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
  <channel><title>如流 · PhraseFlow</title><link>https://github.com/BurntRoses/shengru</link><description>macOS</description>
-  <item><title>如流 1.0.0</title><pubDate>Sun, 29 Nov 2026 09:09:22 +0000</pubDate>
-   <sparkle:version>29</sparkle:version><sparkle:shortVersionString>1.0.0</sparkle:shortVersionString><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+  <item><title>如流 1.0.0</title><pubDate>Sun, 29 Nov 2026 09:36:41 +0000</pubDate>
+   <sparkle:version>30</sparkle:version><sparkle:shortVersionString>1.0.0</sparkle:shortVersionString><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
    <description sparkle:descriptionFormat="plain-text">全屏时，听写浮窗可以贴近屏幕上下边缘。点浮窗不会丢失原输入框；在同一输入框挪动光标后，仍可继续听写。
 	有其他写法时，可查看建议或直接收起。鼠标移到某个候选上，点右侧的小叉，只移除这条建议。
-	首次引导三页的主按钮位置和尺寸保持一致，切换步骤时页面不再跳动。</description>
-   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.0.0-build.29/Shengru.dmg" type="application/octet-stream" length="157164350" sparkle:edSignature="oF4ccoyU9XzcFN137nBgg7ezsC/4/j0YrJrKglvOcjuDBEGQRaiFwifY0clTKoASaC0VtAkIcXc5aNcGhfH8BA=="></enclosure>
+	首次引导的主按钮始终在右下角。返回上一步或查看权限时，按钮不会移动。</description>
+   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.0.0-build.30/Shengru.dmg" type="application/octet-stream" length="157176715" sparkle:edSignature="c1TXQfoUOEodiKOR27q+hFKXv9FLvjcixJ2vr9/VY+6a/imid05rEjbYHR5mvwom61uix5yvUhO22Z1WayALAg=="></enclosure>
   </item>
  </channel>
 </rss><!-- sparkle-signatures:
-edSignature: EluNmAt6Cv9WlNfRa/qhMrL4KoHgsXCqVRGCflKryN8RVI7p/xIHSNGSt2QttahH0Sillbdv8tRnX2UB0ygWCg==
-length: 1517
+edSignature: /o9u8Ei4+dXHXKX7yABsQjCj1Ta3DdhtMn1XQyf7yCsaGhjA4zqDmxct3CQTPeW3Ge2jop7mrz38fgw3Swj8Bg==
+length: 1523
 -->

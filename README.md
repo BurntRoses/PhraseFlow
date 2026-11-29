@@ -4,7 +4,7 @@
 
 Mac 上的本地中英文听写。把光标放进输入框，按住**右 ⌘** 说话，松开完成听写。要连续说一段，短按开始，再按结束。不用打开主窗口。
 
-[下载 PhraseFlow.dmg](https://github.com/BurntRoses/shengru/releases/download/v1.0.0-build.29/PhraseFlow.dmg) · [版本说明](https://github.com/BurntRoses/shengru/releases/tag/v1.0.0-build.29) · [English](#english)
+[下载 PhraseFlow.dmg](https://github.com/BurntRoses/shengru/releases/download/v1.0.0-build.30/PhraseFlow.dmg) · [版本说明](https://github.com/BurntRoses/shengru/releases/tag/v1.0.0-build.30) · [English](#english)
 
 <img src="docs/frost.png" width="570" alt="如流听写悬浮窗，当前行清晰显示，上一行稍淡">
 
@@ -48,7 +48,7 @@ Mac 上的本地中英文听写。把光标放进输入框，按住**右 ⌘** �
 ## 安装与模型
 
 1. 打开 **PhraseFlow.dmg**，双击镜像里唯一的「如流」，点 **安装并打开**。安装完成会自动进入首次引导，无需再去访达找。支持 macOS 14 及以上，兼容 Apple 芯片和 Intel。
-2. 在首次引导中设置麦克风、辅助功能、输入监控，选择是否保存文字和录音。还没允许输入监控时，可用 **Control + Shift + 空格** 听写。
+2. 在引导中允许麦克风、辅助功能和输入监控，再选择是否保存文字与录音，点右下角的「开始使用」。还没允许输入监控时，可用 **Control + Shift + 空格** 听写。
 3. 周围较吵时，可以在录音期间点按菜单栏的麦克风图标，在支持的设备上选择「麦克风模式 → 语音突显」。
 4. 安装包只含「均衡听写」，首次使用不用下载。需要更快出字、更长听写窗口或更大模型时，在「设置 → 模型」点「下载」，装好后点「使用」。听写和复听均可离线进行。
 
@@ -56,12 +56,20 @@ Mac 上的本地中英文听写。把光标放进输入框，按住**右 ⌘** �
 | :---: | :---: |
 | <img src="docs/welcome.png" alt="欢迎使用如流本地语音输入，下一步设置权限"> | <img src="docs/models.png" alt="均衡听写使用中，其余四款模型可按需下载"> |
 
+<details><summary>查看权限和记录偏好</summary>
+
+| 听写权限 | 记录与偏好 |
+| :---: | :---: |
+| <img src="docs/welcome-permissions.png" alt="听写权限页，可逐项允许麦克风、辅助功能和输入监控"> | <img src="docs/welcome-preferences.png" alt="记录与偏好页，可分别设置文字、录音、改词记忆和连续听写"> |
+
+</details>
+
 **当前下载：1.0.0 候选版，尚未通过 Apple 公证。** macOS 可能拦截首次启动；更新后可能需要重新授予系统权限。见 [Apple 的首次打开说明](https://support.apple.com/zh-cn/102445)。
 
 也可以用终端安装，完成后会自动打开。已经安装时，只打开已有的如流：
 
 ```sh
-git clone --depth 1 --branch v1.0.0-build.29 https://github.com/BurntRoses/shengru.git PhraseFlow
+git clone --depth 1 --branch v1.0.0-build.30 https://github.com/BurntRoses/shengru.git PhraseFlow
 bash PhraseFlow/install.sh
 ```
 
@@ -86,6 +94,6 @@ When alternate spellings are available, open the suggestions or choose Done to k
 
 One balanced model is bundled; four others are optional downloads. Replay saved audio to check a word, or add names and terms to your personal vocabulary. Dictation, recordings and vocabulary stay on your Mac.
 
-[Download PhraseFlow 1.0.0](https://github.com/BurntRoses/shengru/releases/download/v1.0.0-build.29/PhraseFlow.dmg). Open the disk image, double-click **如流**, then choose **安装并打开** (Install and Open). The installed app opens the first-run guide. The terminal installer also opens the app when it finishes. For macOS 14+ on Apple silicon and Intel; interface in Simplified Chinese. **This pre-release is not Apple-notarized; macOS may block its first launch, and permissions may need to be granted again after an update.** See [Apple’s first-launch guidance](https://support.apple.com/en-us/102445).
+[Download PhraseFlow 1.0.0](https://github.com/BurntRoses/shengru/releases/download/v1.0.0-build.30/PhraseFlow.dmg). Open the disk image, double-click **如流**, then choose **安装并打开** (Install and Open). The installed app opens the first-run guide. The terminal installer also opens the app when it finishes. For macOS 14+ on Apple silicon and Intel; interface in Simplified Chinese. **This pre-release is not Apple-notarized; macOS may block its first launch, and permissions may need to be granted again after an update.** See [Apple’s first-launch guidance](https://support.apple.com/en-us/102445).
 
 [构建脚本 / Build script](源码/构建.command) · [第三方许可 / Notices](源码/Resources/Licenses)
