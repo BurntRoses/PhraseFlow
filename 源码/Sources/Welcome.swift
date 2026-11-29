@@ -1,5 +1,17 @@
 import SwiftUI
 
+struct SuggestionPreference: View {
+  @Binding var ask:Bool
+  var body:some View {
+    HStack {
+      Text("输入后有其他写法时"); Spacer(minLength:8)
+      Picker("输入后有其他写法时",selection:$ask) {
+        Text("询问是否查看").tag(true); Text("直接收起浮窗").tag(false)
+      }.labelsHidden().fixedSize().keyCue()
+    }.frame(minHeight:Layout.row)
+  }
+}
+
 struct WelcomeView: View {
   @ObservedObject var d: Desk
   var complete: () -> Void
@@ -25,6 +37,7 @@ struct WelcomeView: View {
             if d.options.shortToggle { Text("连续听写：短按开始，再按结束。").font(.callout).foregroundStyle(.secondary) }
           }
           Divider()
+          SuggestionPreference(ask:$d.options.askAboutSuggestions)
           HStack(spacing:24) {
             Label("离线听写",systemImage:"waveform"); Label("本地存储",systemImage:"internaldrive")
           }.font(.callout).foregroundStyle(.secondary)

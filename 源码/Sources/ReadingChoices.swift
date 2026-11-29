@@ -28,12 +28,19 @@ struct ReadingChoice: Hashable, Identifiable, Codable {
           let j=text.index(i,offsetBy:heard.count,limitedBy:text.endIndex), text[i..<j]==heard else {return nil}
     return Self(heard:heard,word:word,left:String(text[..<i].suffix(5)),right:String(text[j...].prefix(5)),at:offset)
   }
+  // Undo may restore older offsets and anchors. Match this occurrence, never every instance of a spelling.
+  func previous(in pool:[Self],text:String,origins:[Self:Self]) -> Self? {
+    if let prior=origins[self],pool.contains(prior) {return prior}
+    guard let r=range(in:text) else{return nil}
+    return pool.first{$0.word == word && $0.heard == heard && $0.range(in:text) == r}
+  }
+
 }
 
 // Resolve all positions against one immutable original. A replacement can change the
 // length and both neighbours of a second word; it cannot change which occurrence it meant.
 struct ReadingEdits {
-  let text:String, remaining:[ReadingChoice]
+  let text:String, remaining:[ReadingChoice], origins:[ReadingChoice:ReadingChoice]
   static func apply(_ picked:[ReadingChoice], in source:String, pool:[ReadingChoice]) -> Self? {
     guard !picked.isEmpty, Set(picked).isSubset(of:Set(pool)) else {return nil}
     let selected=Set(picked), chars=Array(source)
@@ -50,11 +57,11 @@ struct ReadingEdits {
       guard r.lowerBound>=end else {return nil}; output += chars[end..<r.lowerBound]; output += c.word; end=r.upperBound
     }
     output += chars[end...]
-    var remaining=[ReadingChoice]()
+    var remaining=[ReadingChoice](), origins=[ReadingChoice:ReadingChoice]()
     for (c,r) in spans where !edits.contains(where:{$0.span.overlaps(r)}) {
       let delta=edits.prefix{$0.span.upperBound<=r.lowerBound}.reduce(0){$0+$1.choice.word.count-$1.span.count}
-      if let next=c.anchored(in:output,at:r.lowerBound+delta), !remaining.contains(next) {remaining.append(next)}
+      if let next=c.anchored(in:output,at:r.lowerBound+delta), origins[next] == nil {remaining.append(next);origins[next]=c}
     }
-    return Self(text:output,remaining:remaining)
+    return Self(text:output,remaining:remaining,origins:origins)
   }
 }

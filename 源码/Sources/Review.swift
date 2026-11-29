@@ -43,7 +43,7 @@ struct ReviewCard: View {
           ScrollView {Text(excerpt).font(.callout).lineSpacing(3).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.topLeading)}
             .frame(height:max(20,min(88,room-editorHeight,CapsuleMetrics.inkHeight(String(excerpt.characters.prefix(500)),width:available.width,font:.systemFont(ofSize:13))+6)))
         }
-        if showPicks {ReadingPicker(text:d.reviewText,choices:d.readingChoices,choose:d.chooseReading,undo:d.canUndoReading ? d.undoReading:nil,compact:true,maxRows:maxRows).disabled(d.confirming)}
+        if showPicks {ReadingPicker(text:d.reviewText,choices:d.readingChoices,choose:d.chooseReading,undo:d.canUndoReading ? d.undoReading:nil,compact:true,maxRows:maxRows,remove:d.removeReadingChoice).id(id).disabled(d.confirming)}
         if !changing && !d.confirming && !d.awaitingReview && !d.status.isEmpty {Text(d.status).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(d.status)}
       }
     }.onChange(of:d.lastID){_,_ in compare=true}
@@ -57,6 +57,7 @@ struct ReadingPicker: View {
   var maxRows=3
   var heading="可选写法"
   var waiting=Set<ReadingChoice>()
+  let remove:(ReadingChoice)->Void
   @LocalState private var multiple=false
   @LocalState private var picked=Set<ReadingChoice>()
   private struct Row: Identifiable { let id:Range<String.Index>; var values:[ReadingChoice] }
@@ -67,8 +68,9 @@ struct ReadingPicker: View {
       if let i=rows.firstIndex(where:{$0.id==r}) {rows[i].values.append(c)} else {rows.append(Row(id:r,values:[c]))}
     };return rows.sorted{$0.id.lowerBound<$1.id.lowerBound}
   }
-  static func compactHeight(_ choices:[ReadingChoice],in text:String,maxRows:Int)->CGFloat {
-    24 + CGFloat(min(maxRows,groups(choices,in:text).count))*30
+  static func compactHeight(_ choices:[ReadingChoice],in text:String,maxRows:Int,hasUndo:Bool=false)->CGFloat {
+    let count=groups(choices,in:text).count
+    return count == 0 ? (hasUndo ? 24:0) : 24 + CGFloat(min(maxRows,count))*30
   }
   private func reset() {multiple=false;picked.removeAll()}
   private func tap(_ c:ReadingChoice, at r:Range<String.Index>) {
@@ -78,18 +80,9 @@ struct ReadingPicker: View {
     }
   }
   private func chip(_ c:ReadingChoice, at r:Range<String.Index>) -> some View {
-    let selected=picked.contains(c)
-    return Button { tap(c,at:r) } label: {
-      HStack(spacing:4) {
-        if waiting.contains(c) {Image(systemName:"clock").accessibilityHidden(true)}
-        else if multiple {Image(systemName:selected ? "checkmark.circle.fill" : "circle").accessibilityHidden(true)}
-        Text(c.word).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
-      }.padding(.horizontal,8).frame(height:compact ? 24:26)
-        .background(Color.inkMint.opacity(selected ? 0.26 : 0.10),in:Capsule())
-    }.buttonStyle(.plain).keyCue().foregroundStyle(Color.inkMint)
-      .accessibilityLabel("把“"+c.heard+"”替换为“"+c.word+"”").accessibilityAddTraits(selected ? .isSelected : [])
-      .accessibilityValue(waiting.contains(c) ? "待应用" : "")
-      .help(String(text[..<r.lowerBound].suffix(5))+c.heard+String(text[r.upperBound...].prefix(5))+" → "+c.word)
+    ReadingChoiceChip(choice:c,selected:picked.contains(c),waiting:waiting.contains(c),multiple:multiple,compact:compact,
+      choose:{tap(c,at:r)},remove:{remove(c)},
+      help:String(text[..<r.lowerBound].suffix(5))+c.heard+String(text[r.upperBound...].prefix(5))+" → "+c.word)
   }
   @ViewBuilder private func entries(_ rows:[Row]) -> some View {
     Grid(alignment:.leading,horizontalSpacing:6,verticalSpacing:compact ? 3:5) {
@@ -109,28 +102,68 @@ struct ReadingPicker: View {
   }
   @ViewBuilder var body:some View {
     let rows=Self.groups(choices,in:text)
-    if !rows.isEmpty || undo != nil {
-      VStack(alignment:.leading,spacing:compact ? 2:5) {
-        HStack(spacing:8) {
-          if !rows.isEmpty {Text(heading).foregroundStyle(.secondary).lineLimit(1)}
-          Spacer(minLength:2)
-          if multiple {
-            Button("取消",action:reset)
-            Button("替换 \(picked.count) 处") {let edits=choices.filter(picked.contains); reset();choose(edits)}.disabled(picked.isEmpty)
-          } else {
-            if rows.contains(where:{r in rows.contains(where:{!$0.id.overlaps(r.id)})}) {
-              Button("多选"){multiple=true}
+    Group {
+      if !rows.isEmpty || undo != nil {
+        VStack(alignment:.leading,spacing:compact ? 2:5) {
+          HStack(spacing:8) {
+            if !rows.isEmpty {Text(heading).foregroundStyle(.secondary).lineLimit(1)}
+            Spacer(minLength:2)
+            if multiple {
+              Button("取消",action:reset)
+              Button("替换 \(picked.count) 处") {let edits=choices.filter(picked.contains); reset();choose(edits)}.disabled(picked.isEmpty)
+            } else {
+              if rows.contains(where:{r in rows.contains(where:{!$0.id.overlaps(r.id)})}) {
+                Button("多选"){multiple=true}
+              }
+              if let undo {Button("撤销替换",action:undo)}
             }
-            if let undo {Button("撤销替换",action:undo)}
-          }
-        }.buttonStyle(.borderless).frame(minHeight:compact ? 22:24)
-        if compact {if !rows.isEmpty {ScrollView(.vertical){entries(rows)}.frame(height:CGFloat(min(maxRows,rows.count))*30)}}
-        else {entries(rows)}
-      }.font(compact ? .system(size:12) : .callout).frame(maxWidth:.infinity,alignment:.leading)
-        .onChange(of:text){_,_ in reset()}.onChange(of:choices){_,_ in reset()}
+          }.buttonStyle(.borderless).frame(minHeight:compact ? 22:24)
+          if compact {if !rows.isEmpty {ScrollView(.vertical){entries(rows)}.frame(height:CGFloat(min(maxRows,rows.count))*30)}}
+          else {entries(rows)}
+        }.font(compact ? .system(size:12) : .callout).frame(maxWidth:.infinity,alignment:.leading)
+      }
+    }.onChange(of:text){_,_ in reset()}.onChange(of:choices){_,next in
+      picked.formIntersection(Set(next));if next.isEmpty {reset()}
     }
   }
 
+}
+
+private struct ReadingChoiceChip: View {
+  let choice:ReadingChoice
+  let selected,waiting,multiple,compact:Bool
+  let choose,remove:()->Void
+  let help:String
+  @LocalState private var hovering=false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  private var height:CGFloat {compact ? 24:26}
+  private var wordButton:some View {
+    Button(action:choose) {
+      HStack(spacing:4) {
+        if waiting {Image(systemName:"clock").accessibilityHidden(true)}
+        else if multiple {Image(systemName:selected ? "checkmark.circle.fill":"circle").accessibilityHidden(true)}
+        Text(choice.word).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+      }.padding(.horizontal,8).frame(height:height).contentShape(Rectangle())
+        .background(Color.inkMint.opacity(selected ? 0.26:0.10),in:Capsule())
+    }.buttonStyle(.plain).keyCue().foregroundStyle(Color.inkMint)
+      .accessibilityLabel("把“\(choice.heard)”替换为“\(choice.word)”")
+      .accessibilityAddTraits(selected ? .isSelected:[]).accessibilityValue(waiting ? "待应用":"")
+      .accessibilityAction(named:Text("移除此建议")){remove()}
+      .onKeyPress(KeyEquivalent.delete,action:{self.remove();return KeyPress.Result.handled}).help(help)
+  }
+  private var closeButton:some View {
+    Button(action:remove) {
+      Image(systemName:"xmark").font(.system(size:8,weight:.bold)).foregroundStyle(.secondary)
+        .frame(width:14,height:14).background(Color.primary.opacity(0.08),in:Circle())
+        .frame(width:18,height:height).contentShape(Rectangle())
+    }.buttonStyle(.plain).focusable(false).opacity(hovering ? 1:0).allowsHitTesting(hovering)
+      .accessibilityHidden(!hovering).accessibilityLabel("移除“\(choice.word)”建议").help("移除此建议")
+  }
+  var body:some View {
+    HStack(spacing:0) {wordButton;closeButton}.fixedSize(horizontal:true,vertical:false)
+      .contentShape(Rectangle()).onHover{hovering=$0}
+      .animation(reduceMotion ? nil : .easeOut(duration:0.12),value:hovering)
+  }
 }
 
 struct MemoryPane: View {

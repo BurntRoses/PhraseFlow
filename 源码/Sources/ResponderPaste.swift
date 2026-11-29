@@ -18,7 +18,8 @@ final class ResponderPaste {
   }
   private enum Snapshot { case ready(Anchor), opening(window:AXUIElement, focus:AXUIElement), protected, unavailable }
   private let owner: pid_t, app: AXUIElement, initial: Anchor
-  private var used = false, moved = false, observer: AXObserver?
+  private var used = false, moved = false, interactedWithPanel=false, observer: AXObserver?
+  func notePanelInteraction() {interactedWithPanel=true}
   var window: AXUIElement { initial.window }
   func began(in window:AXUIElement, at focus:AXUIElement)->Bool { CFEqual(initial.window,window) && CFEqual(initial.focus,focus) }
   private init(_ pid: pid_t, _ application: AXUIElement, _ anchor: Anchor) {
@@ -185,7 +186,15 @@ final class ResponderPaste {
     if AXObserverCreate(owner, { _, _, _, context in
       guard let context else { return }
       let selfRef = Unmanaged<ResponderPaste>.fromOpaque(context).takeUnretainedValue()
-      if selfRef.initial.privateSurface || selfRef.check() != nil { selfRef.moved = true }
+      // Focus notifications also accompany an accessory panel taking/releasing keyboard
+      // focus. Recheck the binding instead of treating the notification as a new chat.
+      switch ResponderPaste.snapshot(selfRef.app,selfRef.owner,privateComposer:selfRef.initial.privateSurface) {
+      case .ready(let now): if !selfRef.initial.matches(now) {selfRef.moved=true}
+      case let .opening(w,f): if !selfRef.began(in:w,at:f) {selfRef.moved=true}
+      case .unavailable where selfRef.interactedWithPanel:
+        if let w=ResponderPaste.activeWindow(selfRef.app,privateComposer:selfRef.initial.privateSurface), !CFEqual(w,selfRef.initial.window) {selfRef.moved=true}
+      default: selfRef.moved=true
+      }
     }, &o) == .success, let o {
       observer = o
       for event in [kAXFocusedWindowChangedNotification, kAXFocusedUIElementChangedNotification] {
@@ -202,6 +211,21 @@ final class ResponderPaste {
     case .ready(let now) where initial.matches(now): return nil
     default: return .moved
     }
+  }
+  // A key panel releases its field editor before confirming. AX focus may catch up on
+  // the next run-loop turn. Retry *inspection* only; the single write still checks the
+  // original owner, window, responder, secure-input state and outside activity.
+  func afterPanelRelease(while intact:@escaping()->Bool, _ ready:@escaping()->Void) {
+    func settle(_ left:Int) {
+      if interactedWithPanel, !moved, !used, left>0, intact(), NSWorkspace.shared.frontmostApplication?.processIdentifier==owner {
+        switch Self.snapshot(app,owner,privateComposer:initial.privateSurface) {
+        case .opening, .unavailable: DispatchQueue.main.asyncAfter(deadline:.now()+0.05){settle(left-1)};return
+        default:break
+        }
+      }
+      ready()
+    }
+    settle(6)
   }
   func insert(_ text: String, while intact: () -> Bool) -> InsertOutcome {
     guard !used, !text.isEmpty else { return .unavailable }; used = true

@@ -39,6 +39,7 @@ struct Options: Codable, Equatable {
   var limitAudio = 20
   var appearance = CapsuleAppearance()
   var welcomed = false
+  var askAboutSuggestions = true
   var reviewFirst = false
   var collectFrequent = true
   var learning = true
@@ -61,6 +62,7 @@ struct Options: Codable, Equatable {
     limitText = try c.decodeIfPresent(Int.self, forKey: .limitText) ?? limitText
     limitAudio = try c.decodeIfPresent(Int.self, forKey: .limitAudio) ?? limitAudio
     welcomed = try c.decodeIfPresent(Bool.self, forKey: .welcomed) ?? welcomed
+    askAboutSuggestions = try c.decodeIfPresent(Bool.self, forKey: .askAboutSuggestions) ?? true
     reviewFirst = try c.decodeIfPresent(Bool.self, forKey: .reviewFirst) ?? reviewFirst
     learning = try c.decodeIfPresent(Bool.self, forKey: .learning) ?? learning
     collectFrequent = try c.decodeIfPresent(Bool.self, forKey: .collectFrequent) ?? learning

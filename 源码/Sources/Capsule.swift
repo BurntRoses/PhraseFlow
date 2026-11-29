@@ -257,7 +257,7 @@ struct CapsuleView: View {
         } else if desk.phase == .result && desk.panelEditing {
           PanelEditActions(d:desk)
         } else if desk.phase == .result {
-          let followUp=desk.holdingSuggestions || desk.panelOffers
+          let followUp=desk.holdingSuggestions
           if p.width < 410 || followUp {
             capsuleButton("waveform.badge.magnifyingglass", "增强识别") {desk.rehear(inCapsule:true)}
           } else {
@@ -270,7 +270,7 @@ struct CapsuleView: View {
           if followUp {
             capsuleButton(desk.copied ? "checkmark" : "doc.on.doc",desk.copyLabel){desk.copyCurrent()}
             capsuleButton("pencil", "修改正文"){desk.editPanelResult()}
-            if !desk.awaitingReview { doneButton { desk.dismiss() } }
+            if !desk.awaitingReview && desk.suggestionView != .prompt { doneButton { desk.dismiss() } }
           } else {
             copyButton
             if !desk.awaitingReview { capsuleButton("xmark", "收起") { desk.dismiss() } }
@@ -281,9 +281,7 @@ struct CapsuleView: View {
       }.frame(minHeight: CapsuleMetrics.header)
       if !preview, desk.phase == .result, let id=desk.lastID {
         PanelWords(d:desk,id:id,original:desk.showEdits ? desk.raw : nil)
-        if desk.panelOffers || (desk.canUndoReading && !desk.panelEditing) {
-          ReadingPicker(text:desk.reviewText,choices:desk.readingChoices,choose:desk.chooseReading,undo:desk.canUndoReading ? desk.undoReading:nil,compact:true,maxRows:2,heading:desk.onlyRevisesDraft ? "修改建议 · 仅改定稿" : "修改建议",waiting:desk.waitingChoices).id(id)
-        }
+        CapsuleSuggestions(d:desk).id(id)
       } else if hasWords {
         let words = stable + tail
         PassageEditor(id:desk.capsuleTextID, value:words, label:"听写正文", size:p.typeSize,
@@ -380,6 +378,24 @@ private struct PanelEditActions: View {
   }
 }
 // Reading and candidate buttons do not acquire keyboard focus. Only a deliberate text edit does.
+private struct CapsuleSuggestions:View {
+  @ObservedObject var d:Desk
+  var body:some View {
+    switch d.suggestionView {
+    case .prompt:
+      HStack(spacing:6) {
+        Text(d.onlyRevisesDraft ? "其他写法 · 仅改定稿" : "要看看其他写法吗？").font(.system(size:12)).foregroundStyle(.secondary).lineLimit(1)
+        Spacer(minLength:2)
+        CapsuleAction("查看建议",primary:true){d.setSuggestionView(.choices)}
+        if !d.awaitingReview { CapsuleAction("完成"){d.dismiss()}.disabled(d.confirming).help("保留当前文字并收起浮窗") }
+      }.frame(height:CapsuleMetrics.header)
+    case .choices:
+      ReadingPicker(text:d.reviewText,choices:d.readingChoices,choose:d.chooseReading,undo:d.canUndoReading ? d.undoReading:nil,
+        compact:true,maxRows:2,heading:d.onlyRevisesDraft ? "可选写法 · 仅改定稿" : "可选写法",waiting:d.waitingChoices,remove:d.removeReadingChoice)
+    case nil: EmptyView()
+    }
+  }
+}
 private struct CapsuleReplayView: View {
   @ObservedObject var desk: Desk
   @ObservedObject var review: Rehearing
@@ -394,12 +410,7 @@ private struct CapsuleReplayView: View {
   static func detail(_ r: Rehearing) -> String? {
     switch r.stage { case .unavailable(let s):return s; case .done(let s) where s.count>10:return s; default:return nil }
   }
-  static func choices(_ desk:Desk, _ r:Rehearing) -> [ReadingChoice] {
-    guard case .done=r.stage else {return []};let text=desk.reviewText
-    return desk.readingChoices.filter{$0.range(in:text) != nil}
-  }
   var body: some View {
-    let choices=Self.choices(desk,review)
     HStack(spacing:6) {
       Image(systemName:working ? "waveform.badge.magnifyingglass" : Self.isFailure(review) ? "exclamationmark.circle" : "checkmark.circle")
         .foregroundStyle(Self.isFailure(review) ? Color.orange : Color.inkMint).frame(width:20).accessibilityHidden(true)
@@ -410,12 +421,11 @@ private struct CapsuleReplayView: View {
       else if working {
         CapsuleCancel(action:desk.closeCapsuleReplay).frame(width:46,height:CapsuleMetrics.header)
       } else {
-        if desk.canUndoReading { action("撤销","撤销替换",system:"arrow.uturn.backward",run:desk.undoReading) }
         if desk.awaitingReview { action(desk.canSendReviewed ? "输入" : "定稿",desk.canSendReviewed ? "确认并输入" : "确认定稿",system:nil){desk.confirmReview()} }
         IconAction(symbol:desk.copied ? "checkmark" : "doc.on.doc",title:desk.copyLabel,size:CapsuleMetrics.header){desk.copyCurrent()}
-        if !desk.awaitingReview && (!choices.isEmpty || desk.canUndoReading) {
+        if !desk.awaitingReview && desk.suggestionView == .choices {
           action("完成","完成并收起复听结果",system:nil){desk.closeCapsuleReplay()}.disabled(desk.confirming)
-        } else { IconAction(symbol:"xmark",title:"收起复听结果",size:CapsuleMetrics.header){desk.closeCapsuleReplay()} }
+        } else if desk.awaitingReview || desk.suggestionView == nil { IconAction(symbol:"xmark",title:"收起复听结果",size:CapsuleMetrics.header){desk.closeCapsuleReplay()} }
       }
     }.frame(height:CapsuleMetrics.header)
     if working {
@@ -424,10 +434,7 @@ private struct CapsuleReplayView: View {
       Text(note).font(.system(size:12)).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
     }
     PanelWords(d:desk,id:review.recordID,original:desk.options.appearance.review && !working ? review.original : nil,available:!working)
-    if !choices.isEmpty && !desk.panelEditing {
-      ReadingPicker(text:desk.reviewText,choices:choices,choose:desk.chooseReading,undo:nil,compact:true,maxRows:2,heading:desk.onlyRevisesDraft ? "修改建议 · 仅改定稿" : "修改建议",waiting:desk.waitingChoices).id(review.recordID)
-
-    }
+    CapsuleSuggestions(d:desk).id(review.recordID)
   }
   private static func isFailure(_ r:Rehearing)->Bool { if case .unavailable=r.stage{return true};return false }
   private func action(_ title:String,_ label:String,system:String?,run:@escaping()->Void)->some View {
@@ -492,15 +499,26 @@ enum CapsuleMetrics {
   }
 }
 final class FloatPanel: NSPanel {
-  var receivedPointer: ((TimeInterval)->Void)?
+  var receivedInput: ((InputTarget.PanelInput,TimeInterval)->Void)?
+  private func account(_ event:NSEvent) {
+    guard event.window === self else {return}
+    let kind:InputTarget.PanelInput
+    switch event.type {
+    case .leftMouseDown:kind = .left; case .rightMouseDown:kind = .right; case .otherMouseDown:kind = .other
+    case .keyDown where isKeyWindow && acceptsEditor:kind = .key
+    default:return
+    }
+    receivedInput?(kind,event.timestamp)
+  }
+  override func performKeyEquivalent(with e:NSEvent)->Bool {account(e);return super.performKeyEquivalent(with:e)}
   var moveByHand: ((NSPoint,NSPoint)->Void)?
   var endMove: (() -> Void)?
   private var grip: CGPoint?
   // Receive the dedicated grip before the glass hosting view; text and buttons use normal hit testing.
   override func sendEvent(_ e:NSEvent) {
+    account(e)
     switch e.type {
     case .leftMouseDown:
-      if e.window === self, !isKeyWindow { receivedPointer?(e.timestamp) }
       let p=e.locationInWindow
       if p.y >= frame.height-CapsuleMetrics.outer-CapsuleMetrics.dragHeight && p.y <= frame.height {
         grip=p; return
@@ -512,6 +530,13 @@ final class FloatPanel: NSPanel {
     default: break
     }
     super.sendEvent(e)
+  }
+  var screenLimits:PanelBounds?
+  override func constrainFrameRect(_ rect:NSRect,to screen:NSScreen?)->NSRect {
+    // AppKit normally reclamps against visibleFrame, including the hidden menu bar.
+    // Only our own fullscreen panel uses the per-display, camera-aware bounds.
+    guard let limits=screenLimits, limits.full,screen?.frame.contains(limits.area) == true else {return super.constrainFrameRect(rect,to:screen)}
+    return limits.fitted(rect.origin,size:rect.size)
   }
   var acceptsEditor = false
   override var canBecomeKey: Bool { acceptsEditor }
@@ -531,8 +556,9 @@ final class CapsuleController {
   private var observers:[(NotificationCenter,NSObjectProtocol)] = []
   private func dragged(_ origin:NSPoint, pointer:NSPoint) {
     guard let s=NSScreen.screens.first(where:{$0.frame.contains(pointer)}) ?? panel.screen else {return}
-    let area=space.area(on:s), rect=PanelPlacement.fitted(origin,size:panel.frame.size,in:area)
-    dragAnchor=(PanelSpace.key(s,desk.options.appearance.position),PanelPlacement.anchor(rect,in:area))
+    let limits=space.bounds(on:s), rect=limits.fitted(origin,size:panel.frame.size)
+    panel.screenLimits=limits
+    dragAnchor=(PanelSpace.key(s,desk.options.appearance.position),limits.anchor(rect))
     desk.screen=s.frame;panel.setFrame(rect,display:true)
   }
   private func finishDrag() {
@@ -551,6 +577,7 @@ final class CapsuleController {
     panel.hasShadow = true
     panel.hidesOnDeactivate = false
     panel.canHide = false
+    panel.isFloatingPanel=true; panel.animationBehavior = .none
     panel.level = .statusBar
     panel.collectionBehavior = [
       .canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary, .stationary, .ignoresCycle,
@@ -560,7 +587,7 @@ final class CapsuleController {
     let view = PanelHost(rootView: CapsuleView(desk: d))
     view.sizingOptions = []
     panel.contentView = view
-    panel.receivedPointer = { [weak d] in d?.notePanelClick(at:$0) }
+    panel.receivedInput = { [weak d] in d?.notePanelInput($0,at:$1) }
     desk.focusPanelEditor = { [weak self] in
       DispatchQueue.main.async { [weak self] in
         guard let self,self.desk.panelEditing,self.panel.isVisible,self.panel.acceptsEditor,
@@ -575,13 +602,19 @@ final class CapsuleController {
     panel.endMove = { [weak self] in self?.finishDrag() }
     panel.setAccessibilityLabel("听写悬浮窗")
     panel.moveByHand = { [weak self] o,p in self?.dragged(o,pointer:p) }
-    for (center,name) in [(NotificationCenter.default,NSApplication.didChangeScreenParametersNotification),(NSWorkspace.shared.notificationCenter,NSWorkspace.activeSpaceDidChangeNotification)] {
+    for (center,name) in [(NotificationCenter.default,NSApplication.didChangeScreenParametersNotification),
+                          (NSWorkspace.shared.notificationCenter,NSWorkspace.activeSpaceDidChangeNotification),
+                          (NSWorkspace.shared.notificationCenter,NSWorkspace.didActivateApplicationNotification)] {
       let token=center.addObserver(forName:name,object:nil,queue:.main) { [weak self] _ in
-        self?.space.invalidate();self?.sync(raise:true)
-        DispatchQueue.main.asyncAfter(deadline:.now()+0.55) { [weak self] in self?.space.invalidate();self?.sync(raise:true) }
+        guard let self else {return}; self.space.invalidate();self.restack?.cancel()
+        guard self.panel.isVisible else {return};self.sync(raise:true)
+        // WindowServer finishes ordering a fullscreen Space after posting its notification.
+        let item=DispatchWorkItem { [weak self] in self?.space.invalidate(); self?.sync(raise:true) }
+        self.restack=item;DispatchQueue.main.asyncAfter(deadline:.now()+0.6,execute:item)
       }; observers.append((center,token))
     }
   }
+  private var restack:DispatchWorkItem?
   func sync(raise:Bool=false) {
     if panel.acceptsEditor && !desk.panelEditing && panel.isKeyWindow {
       // Ordering out releases the nonactivating panel’s keyboard claim without activating a different app.
@@ -614,7 +647,11 @@ final class CapsuleController {
     if reverseFade {visibleToken+=1;fadingOut=false}
     let chosen = NSScreen.screens.first { $0.frame == desk.screen } ?? (panel.isVisible ? panel.screen : nil) ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
     guard let chosen else { return }
-    let area = space.area(on:chosen)
+    let limits=space.bounds(on:chosen),area=limits.area
+    let level:NSWindow.Level=limits.full ? .popUpMenu : .statusBar
+    let levelChanged=panel.level != level
+    if levelChanged {panel.level=level}
+    panel.screenLimits=limits
     let preview = desk.previewing && desk.phase == .idle
     let replay=desk.capsuleReplay
     let text = preview ? "明天下午开会，请带上合同。" : desk.phase == .result ? desk.reviewText : desk.stable + desk.tail
@@ -639,16 +676,14 @@ final class CapsuleController {
       else if let note=CapsuleReplayView.detail(replay) {
         height+=CapsuleMetrics.gap+CapsuleMetrics.inkHeight(note,width:width,font:.systemFont(ofSize:12))+2
       }
-      let choices=CapsuleReplayView.choices(desk,replay)
-      if !choices.isEmpty {height+=CapsuleMetrics.gap+ReadingPicker.compactHeight(choices,in:text,maxRows:2)}
     }
-    if replay==nil,desk.phase == .result,!desk.panelEditing,(desk.panelOffers || desk.canUndoReading) {
-      height += CapsuleMetrics.gap+ReadingPicker.compactHeight(desk.readingChoices,in:text,maxRows:2)
+    if let mode=desk.suggestionView {
+      height += CapsuleMetrics.gap + (mode == .prompt ? CapsuleMetrics.header : ReadingPicker.compactHeight(desk.readingChoices,in:text,maxRows:2,hasUndo:desk.canUndoReading))
     }
     let size = NSSize(width:width,height:min(height,max(1,area.height-16)))
     let placement=desk.options.appearance.position, key=PanelSpace.key(chosen,placement)
     let point=dragAnchor.flatMap { $0.key == key ? $0.value : nil } ?? desk.options.appearance.anchors[key]
-    let rect=PanelPlacement.frame(size,in:area,placement:placement,anchor:point)
+    let rect=limits.frame(size,placement:placement,anchor:point)
     let was=panel.isVisible
     let changed = panel.frame != rect
     if changed {
@@ -658,7 +693,7 @@ final class CapsuleController {
     if !was {
       panel.alphaValue = motion ? 0 : 1
     }
-    if !was || raise { panel.orderFrontRegardless() }
+    if !was || raise || levelChanged || !panel.isOnActiveSpace {panel.orderFrontRegardless()}
     if reverseFade || (!was && motion) {
       NSAnimationContext.runAnimationGroup { ctx in
         ctx.duration = motion ? 0.15 : 0

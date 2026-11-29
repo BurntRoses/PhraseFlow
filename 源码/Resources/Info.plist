@@ -24,13 +24,13 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>27</string>
+	<string>28</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>PhraseFlowReleaseNotes</key>
-	<string>有修改建议时，悬浮窗会留到你点「完成」。点选写法即可改词，也可直接编辑或追加文字。
-	能核对原位置时同步修改原文；只能修改如流定稿时会明确标出。
-	点浮窗结束听写不再算作移动原光标。</string>
+	<string>全屏时，听写浮窗可以贴近屏幕上下边缘。点浮窗不会丢失原输入框；在同一输入框挪动光标后，仍可继续听写。
+	有其他写法时，可查看建议或直接收起。鼠标移到某个候选上，点右侧的小叉，只移除这条建议。
+	首页恢复快捷键与声波卡片，定稿和删改对照仍在下方。</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>

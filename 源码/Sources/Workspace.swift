@@ -213,30 +213,19 @@ struct WorkspaceView: View {
   }
   private var dictate: some View {
     GeometryReader { space in
-      let short = space.size.height < 550
+      let tight = space.size.height < 445
       let needsPermission = !d.allowMic || !d.keyConnected || d.usingBackupKey || (d.options.autoInsert && !d.allowInsert)
-      VStack(alignment:.leading,spacing:10) {
-        if short {
-          VStack(alignment:.leading,spacing:0){compactCapture(permission:needsPermission);if space.size.height>=325 {LiveLine(d:d).padding(.horizontal,14).padding(.bottom,8)}}.panelPaint()
-        } else {dictateCard}
-        if needsPermission && !short {permissionShortcut}
-        GeometryReader {room in ReviewCard(d:d,available:room.size)}
+      VStack(alignment:.leading,spacing:tight ? 8 : 14) {
+        dictateCard(tight:tight,permission:tight && needsPermission)
+        if needsPermission && !tight {permissionShortcut}
+        GeometryReader { room in
+          ScrollView { ReviewCard(d:d,available:room.size) }.scrollBounceBehavior(.basedOnSize)
+        }
       }
     }
   }
-  private func compactCapture(permission:Bool)->some View {
-    HStack(spacing:9) {
-      Button {d.toggle()} label:{Image(systemName:d.phase == .listen ? "stop.fill":"mic.fill").frame(width:20)}.deskAction(primary:true)
-        .accessibilityLabel(d.phase == .listen ? "结束听写":"在此试说").disabled(d.phase == .finish || !d.ready || d.editing || d.awaitingReview || d.confirming)
-      Text(d.phase == .listen ? "正在听写" : d.activeTrigger.rawValue).font(.headline)
-      if d.phase == .listen {CaptureCaption(d:d)}
-      Spacer(minLength:4)
-      if permission {IconAction(symbol:"hand.raised",title:d.globalStatus){d.settingsSection = .privacy;d.page = .settings}}
-      Picker("整理方式",selection:$d.options.level){ForEach(EditLevel.allCases){Text($0.title).tag($0)}}.labelsHidden().fixedSize().keyCue()
-    }.padding(.horizontal,14).frame(height:48)
-  }
-  private var dictateCard: some View {
-    VStack(alignment: .leading, spacing: 16) {
+  private func dictateCard(tight:Bool,permission:Bool) -> some View {
+    VStack(alignment: .leading, spacing: tight ? 7 : 16) {
       HStack(spacing: 14) {
         VStack(alignment: .leading, spacing: 6) {
           Text(d.phase == .listen ? "正在听写" : d.phase == .finish ? "正在校对" : (d.options.shortToggle ? "按住或短按说话" : "按住说话"))
@@ -253,7 +242,7 @@ struct WorkspaceView: View {
           } else {
             Image(systemName: "mic").font(.system(size: 31)).foregroundStyle(Color.inkMint)
           }
-        }.frame(width: 68, height: 58).padding(.trailing, 6)
+        }.frame(width: tight ? 56 : 68, height: tight ? 44 : 58).padding(.trailing, 6)
       }
       LiveLine(d:d)
       HStack(spacing: 10) {
@@ -267,12 +256,13 @@ struct WorkspaceView: View {
           .font(.system(size: 13, weight: .semibold)).frame(minWidth: 76)
         }.deskAction(primary: true, large: true).disabled(d.phase == .finish || !d.ready || d.editing || d.awaitingReview || d.confirming)
         Spacer(minLength: 4)
+        if permission {IconAction(symbol:"hand.raised",title:d.globalStatus){d.settingsSection = .privacy;d.page = .settings}}
         Text("整理方式").font(.callout).foregroundStyle(.secondary)
         Picker("整理方式", selection: $d.options.level) {
           ForEach(EditLevel.allCases) { Text($0.title).tag($0) }
         }.labelsHidden().fixedSize().keyCue().help(d.options.level.detail)
       }
-    }.padding(Layout.inset).background {
+    }.padding(tight ? 12 : Layout.inset).background {
       RoundedRectangle(cornerRadius: Layout.card, style: .continuous)
         .fill(
           LinearGradient(
@@ -395,7 +385,7 @@ struct WorkspaceView: View {
             .frame(maxWidth:.infinity,maxHeight:.infinity).help("点按文字修改；阅读时用上下键滚动或切换记录。")
           if let text = row.text, row.choices != nil || d.canUndoHistory(row) {
             ReadingPicker(text: text, choices: row.choices ?? [], choose: { d.chooseHistory($0, id: row.id) },
-              undo: d.canUndoHistory(row) ? { d.undoHistory(row.id) } : nil).disabled(!d.canPickHistory(row.id))
+              undo: d.canUndoHistory(row) ? { d.undoHistory(row.id) } : nil,remove:{d.removeHistoryChoice($0,id:row.id)}).id(row.id).disabled(!d.canPickHistory(row.id))
           }
           Divider()
           HStack(spacing: 8) {

@@ -93,12 +93,21 @@ final class Rehearing: ObservableObject, Identifiable {
   @Published private(set) var percent:Int?
   @Published var preview: String?
   @Published var previewChoices=[ReadingChoice]()
-  @Published private(set) var previousPreviews=[(String,[ReadingChoice])]()
+  @Published private(set) var previousPreviews=[(text:String,choices:[ReadingChoice],origins:[ReadingChoice:ReadingChoice])]()
+  func removePreviewChoice(_ choice:ReadingChoice) {
+    guard previewChoices.contains(choice) else{return};previewChoices.removeAll{$0==choice}
+    var previous=choice
+    for i in previousPreviews.indices.reversed() {
+      let saved=previousPreviews[i]
+      guard let prior=previous.previous(in:saved.choices,text:saved.text,origins:saved.origins) else{break}
+      previousPreviews[i].choices.removeAll{$0==prior};previous=prior
+    }
+  }
   func pickPreview(_ choices:[ReadingChoice]) {
     guard let before=preview,let edit=ReadingEdits.apply(choices,in:before,pool:previewChoices) else {return}
-    previousPreviews.append((before,previewChoices));preview=edit.text;previewChoices=edit.remaining
+    previousPreviews.append((before,previewChoices,edit.origins));preview=edit.text;previewChoices=edit.remaining
   }
-  func undoPreview() {if let (text,pool)=previousPreviews.popLast() {preview=text;previewChoices=pool}}
+  func undoPreview() {if let prior=previousPreviews.popLast() {preview=prior.text;previewChoices=prior.choices}}
   private var job:Task<Void,Never>?, ticket:UUID?
   init(id:UUID,original:String,origin:Page,draft:Bool,inCapsule:Bool=false) {
     recordID=id; self.original=original; self.origin=origin; forDraft=draft; self.inCapsule=inCapsule
@@ -141,7 +150,7 @@ struct RehearingInline: View {
       if review.stage == .working { ProgressView(value:Double(review.percent ?? 0),total:100).controlSize(.small) }
       if let preview=review.preview {
         Text(preview).textSelection(.enabled)
-        ReadingPicker(text:preview,choices:review.previewChoices,choose:review.pickPreview,undo:review.previousPreviews.isEmpty ? nil : review.undoPreview)
+        ReadingPicker(text:preview,choices:review.previewChoices,choose:review.pickPreview,undo:review.previousPreviews.isEmpty ? nil : review.undoPreview,remove:review.removePreviewChoice)
         Button("复制文字") { _=InputTarget.copy(preview) }.deskAction()
       }
     }.padding(.horizontal,10).padding(.vertical,6).background(Color.inkMint.opacity(0.065),in:RoundedRectangle(cornerRadius:10))

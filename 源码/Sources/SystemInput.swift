@@ -227,7 +227,7 @@ struct InsertOutcome {
   // A posted key equivalent is not evidence that a recipient inserted the text.
   static let handedOff = Self(title: "已交给原应用", keep: false, symbol: "text.cursor", mayHaveReachedEditor: true)
   static let unconfirmed = Self(title: "请核对原输入框", keep: true, symbol: "text.magnifyingglass", mayHaveReachedEditor: true)
-  static let moved = Self(title: "光标已移动", keep: true, symbol: "cursorarrow")
+  static let moved = Self(title: "未能确认原输入框", keep: true, symbol: "cursorarrow")
   static let secure = Self(title: "受保护的输入框", keep: true, symbol: "lock")
   static let inserted = Self(title: "已输入", keep: false, symbol: "checkmark", confirmed: true, mayHaveReachedEditor: true)
 }
@@ -365,7 +365,7 @@ struct InputTarget: ReviewRecipient {
   }
   var protected: Bool { field == .secure }
   var acceptsReviewedInput: Bool {
-    editable || (responder != nil && activity?.intact == true && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid)
+    editable || ((responder != nil || fieldOnly) && activity?.intact == true && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid)
   }
   var retainedOutcome: InsertOutcome { field == .composer && activity != nil && !acceptsReviewedInput ? .moved : .unavailable }
   private var responder: ResponderPaste?
@@ -397,28 +397,31 @@ struct InputTarget: ReviewRecipient {
     mutating func stopKey() {expectsStop=true}
     func permits(_ count:UInt32)->Bool {settled.map{count == $0 &+ (expectsStop ? 1 : 0)} ?? false}
   }
-  // Only the panel that actually received a left-down can account for that one click.
-  // Never rebase the counters: a prior click in the recipient must still invalidate the take.
-  struct ClickBudget {
-    struct Counts: Equatable { let left, right, other: UInt32 }
-    private(set) var expected: Counts
-    mutating func panelClick(_ current: Counts, event: TimeInterval, latest: TimeInterval) {
-      guard current.left == expected.left &+ 1, current.right == expected.right, current.other == expected.other,
-            abs(event - latest) < 0.025 else { return }
-      expected = current
+  // Credit one event actually dispatched to our panel, never the whole delta observed on
+  // the system counter. Delayed AppKit delivery and an intervening outside click stay distinct.
+  enum PanelInput:Hashable {case left, right, other, key}
+  struct PanelEvents {
+    private var seen:[PanelInput:TimeInterval]=[:], credits:[PanelInput:UInt32]=[:]
+    let start:TimeInterval
+    mutating func receive(_ kind:PanelInput, at time:TimeInterval) {
+      guard time >= start, time > (seen[kind] ?? -.infinity) else {return}
+      seen[kind]=time;credits[kind,default:0] &+= 1
     }
+    func outside(_ total:UInt32, _ kind:PanelInput)->UInt32 {total &- (credits[kind] ?? 0)}
   }
   private final class Activity {
     private static func count(_ type:CGEventType)->UInt32 {CGEventSource.counterForEventType(.combinedSessionState,eventType:type)}
     private static var lastKey:TimeInterval {ProcessInfo.processInfo.systemUptime-CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.keyDown)}
-    private static var buttons: ClickBudget.Counts { .init(left:count(.leftMouseDown),right:count(.rightMouseDown),other:count(.otherMouseDown)) }
-    private var clicks=ClickBudget(expected:buttons)
+    private let left=count(.leftMouseDown),right=count(.rightMouseDown),other=count(.otherMouseDown)
+    private var panel=PanelEvents(start:ProcessInfo.processInfo.systemUptime)
     private var valid=true, activation:NSObjectProtocol?, keys:KeyBudget
-    var intact:Bool {valid && Self.buttons==clicks.expected && keys.permits(Self.count(.keyDown))}
-    func panelClick(at time:TimeInterval) {
-      let latest=ProcessInfo.processInfo.systemUptime-CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.leftMouseDown)
-      clicks.panelClick(Self.buttons,event:time,latest:latest)
+    private var outsideKeys:UInt32 {panel.outside(Self.count(.keyDown),.key)}
+    var sameApplication:Bool { valid }
+    var intact:Bool {
+      valid && panel.outside(Self.count(.leftMouseDown),.left)==left && panel.outside(Self.count(.rightMouseDown),.right)==right
+        && panel.outside(Self.count(.otherMouseDown),.other)==other && keys.permits(outsideKeys)
     }
+    func received(_ kind:PanelInput, at time:TimeInterval) {panel.receive(kind,at:time)}
     init(owner:pid_t,start:TimeInterval?) {
       keys=KeyBudget(count:Self.count(.keyDown),lastKey:Self.lastKey,start:start)
       activation=NSWorkspace.shared.notificationCenter.addObserver(forName:NSWorkspace.didActivateApplicationNotification,object:nil,queue:.main) { [weak self] note in
@@ -426,7 +429,7 @@ struct InputTarget: ReviewRecipient {
       }
       if NSWorkspace.shared.frontmostApplication?.processIdentifier != owner {valid=false}
       if start != nil {DispatchQueue.main.asyncAfter(deadline:.now()+0.06) { [weak self] in
-        self?.keys.settle(count:Self.count(.keyDown),lastKey:Self.lastKey)
+        if let self {self.keys.settle(count:self.outsideKeys,lastKey:Self.lastKey)}
       }}
     }
     func stopKey() {keys.stopKey()}
@@ -446,7 +449,7 @@ struct InputTarget: ReviewRecipient {
       guard let binding=now.responder, binding.began(in:window,at:focus) else {return nil}
       now.activity=activity;binding.observe();return now
     }
-    if now.fieldOnly {now.activity=activity}
+    now.activity=activity
     guard now.canInsertLive, let editor=now.element else {return nil}
     if let container=focusContainer, !CFEqual(container,window) {
       var node:AXUIElement?=editor
@@ -459,7 +462,9 @@ struct InputTarget: ReviewRecipient {
     return now
   }
   func noteStopKey() {activity?.stopKey()}
-  func notePanelClick(at time:TimeInterval) {activity?.panelClick(at:time)}
+  func notePanelInput(_ kind:PanelInput, at time:TimeInterval) {
+    activity?.received(kind,at:time);responder?.notePanelInteraction()
+  }
   func stopObserving() {activity?.stop()}
   fileprivate enum Document: Equatable {
     case file(Data), window(Data), web(AXUIElement,Data)
@@ -546,7 +551,7 @@ struct InputTarget: ReviewRecipient {
     var target=routedTarget(pid:app.processIdentifier, identifier:app.bundleIdentifier) {
       if prepare {prepareEditor(app)}; return inspectEditor(in:app.processIdentifier)
     }
-    if trackLive, target.fieldOnly || target.unresolved || target.responder != nil {
+    if trackLive {
       target.activity=guardAtPress;target.responder?.observe()
     };return target
   }
@@ -701,9 +706,16 @@ struct InputTarget: ReviewRecipient {
           let w=window, let v=now.window, CFEqual(w,v),document==now.document else {return false}
     switch (webArea,now.webArea) {case (nil,nil):return true;case let (a?,b?):return CFEqual(a,b);default:return false}
   }
-  private func sameCursor(as now: Self, live:Bool) -> Bool {
+  // Follow a collapsed caret only in the *same* identified field. Never adopt a new
+  // selection. Once a write begins, the final paste guard pins the exact insertion point.
+  static func permitsCaret(_ before:CFRange,_ after:CFRange,follow:Bool,sameSelection:Bool)->Bool {
+    guard before.location>=0,after.location>=0 else{return false}
+    return before.length == 0 && after.length == 0 ? (follow || before.location == after.location) :
+      before.location == after.location && before.length == after.length && sameSelection
+  }
+  private func sameCursor(as now: Self, live:Bool,follow:Bool=false) -> Bool {
     guard sameEditor(as:now), originalLength == nil || originalLength==now.originalLength else {return false}
-    if let r=range {return now.range.map{r.location==$0.location && r.length==$0.length && (r.length==0 || (selectionProof != nil && selectionProof==now.selectionProof))} ?? false}
+    if let r=range {return now.range.map{Self.permitsCaret(r,$0,follow:follow && (!inWebEditor || document != nil),sameSelection:selectionProof != nil && selectionProof==now.selectionProof)} ?? false}
     if let a=selectionMarker {return now.selectionMarker.map{CFEqual(a,$0)} ?? false}
     // No downgrade if a previously reported caret, marker or selected passage disappears.
     // For an editor with no caret API, a live paste follows its own insertion point only
@@ -715,7 +727,10 @@ struct InputTarget: ReviewRecipient {
   func insertReviewed(_ text: String, complete: @escaping (InsertOutcome) -> Void) {
     // A nonactivating panel can confirm a draft in the still-focused chat, but cannot
     // reacquire or choose a chat after the user has clicked or typed elsewhere.
-    if field == .composer { complete(insert(text)); return }
+    if let responder {
+      responder.afterPanelRelease(while:{self.activity?.intact == true}) { complete(self.insert(text)) };return
+    }
+    if fieldOnly {complete(insert(text));return}
     guard Access.insertText.granted else {complete(.permission);return};guard editable else { complete(retainedOutcome); return }
     let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
     if front == pid { complete(write(text,live:false)); return }
@@ -731,6 +746,7 @@ struct InputTarget: ReviewRecipient {
   }
   func insert(_ text: String) -> InsertOutcome {
     defer {stopObserving()}
+    if activity?.sameApplication == false {return .moved}
     if let responder {
       return responder.insert(text) {activity?.intact == true}
     }
@@ -742,7 +758,7 @@ struct InputTarget: ReviewRecipient {
     guard Access.insertText.granted else {return .permission};guard live ? canInsertLive : editable, let old = element else { return retainedOutcome }
     guard let now = Self.capture(expected:pid) else { return .moved }
     if now.protected { return .secure }
-    guard sameCursor(as:now,live:live) else { return .moved }
+    guard sameCursor(as:now,live:live,follow:true) else { return .moved }
     // Paste invokes the normal editing transaction in web fields (including input events
     // and undo). Never send Return, replace AXValue or paste blindly into a terminal.
     func observe(_ e:AXUIElement,_ r:CFRange,_ count:Int?)->String? {
@@ -764,15 +780,17 @@ struct InputTarget: ReviewRecipient {
         return confirmed
       };return out
     }
+    var insertionPoint=now; insertionPoint.activity=activity
+    func stillAtInsertion()->Bool {Self.capture(expected:pid).map{insertionPoint.sameCursor(as:$0,live:live)} ?? false}
     if !now.inWebEditor, !fieldOnly, Self.canSet(old, kAXSelectedTextAttribute) {
-      guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {return .moved}
+      guard stillAtInsertion() else {return .moved}
       let write=AXUIElementSetAttributeValue(old,kAXSelectedTextAttribute as CFString,text as CFString)
       if write == .success {return awaitingReceipt(.handedOff)}
       // Some apps advertise a setter that they explicitly don't implement. Try paste only
       // for those replies; a timed-out write might already have inserted the whole text.
       guard write == .attributeUnsupported || write == .notImplemented else {return Access.insertText.granted ? awaitingReceipt(.unconfirmed) : .permission}
     }
-    let posted = paste(text) { Self.capture(expected:pid).map { self.sameCursor(as:$0,live:live) } ?? false }
+    let posted = paste(text,stillHere:stillAtInsertion)
     guard !posted.keep else { return posted }
     return awaitingReceipt(posted)
   }
@@ -817,15 +835,31 @@ extension InputTarget {
       guard matches(selection:range), let e=target.element, InputTarget.select(caret,in:e) else {return false}
       return matches(selection:caret)
     }
-    private func matches(selection: CFRange) -> Bool {
+    private func matches(selection:CFRange)->Bool {
+      verifiedSelection().map{$0.location==selection.location && $0.length==selection.length} == true
+    }
+    // The checked passage, not the user's current caret, identifies a revision. Validate its
+    // editor, document, extent and verbatim text before selecting anything for replacement.
+    private func verifiedSelection() -> CFRange? {
       guard Access.insertText.granted, let e = target.element, let w = target.window,
-        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier, front == target.pid || front == getpid() else { return false }
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier, front == target.pid || front == getpid() else { return nil }
       let now = InputTarget.focused(in: target.pid)
       guard now.editable, !now.protected, let el = now.element, CFEqual(el,e), let win = now.window, CFEqual(win,w),
-        now.document == document, let selected = now.range, selected.location == selection.location, selected.length == selection.length,
+        now.document == document, let selected = now.range, selected.location >= 0, selected.length >= 0, selected.location <= count, selected.length <= count-selected.location,
         InputTarget.length(e) == count, let actual = InputTarget.slice(e, range), actual.utf16.elementsEqual(text.utf16)
-      else { return false }
-      return true
+      else { return nil }
+      return selected
+    }
+    static func mappedCaret(_ point:Int,start:Int,oldLength:Int,replacement:String)->Int {
+      let end=start+oldLength, n=(replacement as NSString).length
+      if point>=end {return point-oldLength+n}; if point<=start {return point}
+      let offset=min(point-start,n)
+      return offset==n ? start+n : start+(replacement as NSString).rangeOfComposedCharacterSequence(at:offset).location
+    }
+    private func restoreCaret(_ point:Int,oldLength:Int) {
+      let location=Self.mappedCaret(point,start:start,oldLength:oldLength,replacement:text)
+      guard location != caret.location,location>=0,location<=count,let e=target.element,matches(selection:caret) else{return}
+      _=InputTarget.select(CFRange(location:location,length:0),in:e)
     }
     func replace(with value:String, complete:@escaping(Write,Self?)->Void) {
       guard target.inWebEditor else {
@@ -834,28 +868,32 @@ extension InputTarget {
       // Use a real paste for web-based editors so their draft state and undo history receive
       // the change. Never reactivate a background tab or send a second paste if a read lags.
       func atFront()->Bool { NSWorkspace.shared.frontmostApplication?.processIdentifier==target.pid }
-      guard !value.isEmpty,atFront(),matches(selection:caret),let e=target.element,InputTarget.select(range,in:e) else {complete(.changed,nil);return}
+      guard !value.isEmpty,atFront(),let prior=verifiedSelection(),prior.length==0,let e=target.element,InputTarget.select(range,in:e) else {complete(.changed,nil);return}
       guard !target.paste(value,stillHere:{atFront() && self.matches(selection:self.range)}).keep else {
-        if atFront(),matches(selection:range) {_=InputTarget.select(caret,in:e)}; complete(.changed,nil);return
+        if atFront(),matches(selection:range) {_=InputTarget.select(prior,in:e)}; complete(.changed,nil);return
       }
       let updated=Self(target:target,document:document,start:start,text:value,count:count-range.length+value.utf16.count)
       var pending=InsertOutcome.unconfirmed
       pending.readBack={
         guard atFront(),updated.acknowledged() else {return nil}; var out=InsertOutcome.inserted;out.passage=updated;return out
-      };pending.resolved { answer in complete(answer.passage == nil ? .unconfirmed : .replaced,answer.passage) }
+      };pending.resolved { answer in
+        answer.passage?.restoreCaret(prior.location,oldLength:self.range.length)
+        complete(answer.passage == nil ? .unconfirmed : .replaced,answer.passage)
+      }
     }
     private mutating func replaceNative(with value: String) -> Write {
-      guard !value.isEmpty, matches(selection: caret), let e = target.element,
+      guard !value.isEmpty, let prior=verifiedSelection(),prior.length==0, let e = target.element,
         InputTarget.canSet(e, kAXSelectedTextAttribute), InputTarget.select(range, in: e) else { return .changed }
       // Read back the selection, text and owner after selecting. Never set the whole document,
       // search for an occurrence, send keystrokes, or write into an arbitrary current selection.
       guard matches(selection: range), let selected = InputTarget.attr(e, kAXSelectedTextAttribute) as? String,
         selected.utf16.elementsEqual(text.utf16) else {
-        if matches(selection: range) { _ = InputTarget.select(caret, in: e) }; return .changed
+        if matches(selection: range) { _ = InputTarget.select(prior, in: e) }; return .changed
       }
       let status = AXUIElementSetAttributeValue(e, kAXSelectedTextAttribute as CFString, value as CFString)
       let updated = Self(target: target, document: document, start: start, text: value, count: count-range.length+value.utf16.count)
       guard status == .success, updated.acknowledged() else { return .unconfirmed }
+      updated.restoreCaret(prior.location,oldLength:range.length)
       text = value; count = updated.count
       return .replaced
     }

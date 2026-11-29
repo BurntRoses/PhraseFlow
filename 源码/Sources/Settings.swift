@@ -55,6 +55,8 @@ struct SettingsPane: View {
       switchLine("按语境校对用词", $d.options.proofWords).help("关闭后直接采用模型的用词，不加词库提示；仍按所选方式整理表达。")
       Divider()
       switchLine("输入前审阅", $d.options.reviewFirst)
+      Divider()
+      SuggestionPreference(ask:$d.options.askAboutSuggestions)
     }
     Surface(inset: Layout.inset, spacing: 8) {
       PanelTitle(title: "整理方式")
