@@ -40,7 +40,10 @@ struct Options: Codable, Equatable {
   var appearance = CapsuleAppearance()
   var welcomed = false
   var askAboutSuggestions = true
-  var reviewFirst = false
+  // Retain the existing key for the hold gesture; a stop tap used to approve immediately.
+  var reviewFirst = true
+  var reviewAfterTap = false
+  func needsReview(continuous:Bool) -> Bool { continuous ? reviewAfterTap : reviewFirst }
   var collectFrequent = true
   var learning = true
   var linkContext = true
@@ -63,7 +66,8 @@ struct Options: Codable, Equatable {
     limitAudio = try c.decodeIfPresent(Int.self, forKey: .limitAudio) ?? limitAudio
     welcomed = try c.decodeIfPresent(Bool.self, forKey: .welcomed) ?? welcomed
     askAboutSuggestions = try c.decodeIfPresent(Bool.self, forKey: .askAboutSuggestions) ?? true
-    reviewFirst = try c.decodeIfPresent(Bool.self, forKey: .reviewFirst) ?? reviewFirst
+    reviewFirst = try c.decodeIfPresent(Bool.self, forKey: .reviewFirst) ?? (welcomed ? false : reviewFirst)
+    reviewAfterTap = try c.decodeIfPresent(Bool.self, forKey: .reviewAfterTap) ?? false
     learning = try c.decodeIfPresent(Bool.self, forKey: .learning) ?? learning
     collectFrequent = try c.decodeIfPresent(Bool.self, forKey: .collectFrequent) ?? learning
     linkContext = try c.decodeIfPresent(Bool.self, forKey: .linkContext) ?? linkContext

@@ -13,28 +13,33 @@ struct SuggestionPreference: View {
 }
 
 struct WelcomeView: View {
-  static let size = CGSize(width: 460, height: 384)
+  static let size = CGSize(width: 494, height: 430)
   @ObservedObject var d: Desk
   let complete: () -> Void
 
   private enum Step: Int, CaseIterable {
-    case welcome, permissions, preferences
+    case welcome, permissions, gestures, practice, preferences
     var title: String {
       switch self {
       case .welcome: return "欢迎使用如流本地语音输入"
       case .permissions: return "听写权限"
+      case .gestures: return "听写键怎么用"
+      case .practice: return "试一次听写"
       case .preferences: return "记录与偏好"
       }
     }
     var action: String {
       switch self {
       case .welcome: return "设置权限"
-      case .permissions: return "设置偏好"
+      case .permissions: return "设置听写键"
+      case .gestures: return "试一试"
+      case .practice: return "设置偏好"
       case .preferences: return "进入听写"
       }
     }
   }
   @LocalState private var step: Step = .welcome
+  @LocalState private var lesson = DictationPractice()
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
@@ -55,13 +60,15 @@ struct WelcomeView: View {
 
       HStack(spacing: 12) {
         if step != .welcome {
-          navigationButton("上一步") { step = step == .preferences ? .permissions : .welcome }
+          navigationButton("上一步") { if let previous=Step(rawValue:step.rawValue-1) { step=previous } }
         }
         Spacer(minLength: 0)
-        navigationButton(step.action, primary: true) {
+        navigationButton(step == .practice && lesson.stage == .ready ? "跳过练习" : step.action, primary: true) {
           switch step {
           case .welcome: step = .permissions
-          case .permissions: step = .preferences
+          case .permissions: step = .gestures
+          case .gestures: step = .practice
+          case .practice: step = .preferences
           case .preferences: complete()
           }
         }.keyboardShortcut(.defaultAction)
@@ -70,6 +77,9 @@ struct WelcomeView: View {
     .padding(22)
     .frame(width: Self.size.width, height: Self.size.height)
     .background(Layout.canvas).tint(.inkMint).workspaceKeyboard()
+    .onChange(of:step) { _, next in lesson.reset(); d.setPractice(next == .practice ? lesson : nil) }
+    .onDisappear { lesson.reset(); d.setPractice(nil) }
+    .onReceive(NotificationCenter.default.publisher(for:NSApplication.didResignActiveNotification)) { _ in lesson.chord() }
   }
 
   // Expand the label inside the style so the visible capsule and its hit area reach the same edge.
@@ -91,7 +101,6 @@ struct WelcomeView: View {
           if d.options.shortToggle { Text("连续听写：短按开始，再按结束。").font(.callout).foregroundStyle(.secondary) }
         }
         Divider()
-        SuggestionPreference(ask: $d.options.askAboutSuggestions)
         HStack(spacing: 24) {
           Label("离线听写", systemImage: "waveform")
           Label("本地存储", systemImage: "internaldrive")
@@ -99,6 +108,12 @@ struct WelcomeView: View {
       }
     case .permissions:
       Surface(inset: 16) { PermissionRows(d: d) }
+    case .gestures:
+      Surface(inset:16) {
+        GesturePreferences(d:d); Divider(); SuggestionPreference(ask:$d.options.askAboutSuggestions)
+      }
+    case .practice:
+      PracticeConversation(d:d,lesson:lesson)
     case .preferences:
       Surface(inset: 16) {
         guideToggle("保存文字", $d.options.keepText); Divider()
@@ -135,11 +150,11 @@ struct ReleaseSheet:View {
       case .permissions(let entries):
         header("听写权限",nil)
         Surface(inset:14) {ForEach(Array(entries.enumerated()),id:\.element){index,access in
-          if index>0 {Divider()};PermissionLine(d:d,access:access,emphasized:d.missingPermissions.first == access)
+          if index>0 {Divider()};PermissionLine(d:d,access:access,emphasized:d.missingPermissions.first == access,afterUpdate:true)
         }}
         HStack {Spacer();if d.missingPermissions.isEmpty {button("完成",.done,primary:true).keyboardShortcut(.defaultAction)} else {button("稍后设置",.done)}}
       case .offer(let offer,let installTitle):
-        header("如流有新版本",offer.label + (offer.bytes>0 ? " · " + ByteCountFormatter.string(fromByteCount:Int64(clamping:offer.bytes),countStyle:.file) : ""))
+        header("如流有新版本",offer.label + (offer.bytes>0 ? " · " + offer.package + " · " + ByteCountFormatter.string(fromByteCount:Int64(clamping:offer.bytes),countStyle:.file) : ""))
         if !offer.notes.isEmpty {Divider();Text(offer.notes).lineSpacing(4).fixedSize(horizontal:false,vertical:true)}
         HStack {button("忽略此版本",.ignore);Spacer();button("稍后再说",.later);button(installTitle,.install,primary:true).keyboardShortcut(.defaultAction)}
       }

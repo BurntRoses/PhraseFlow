@@ -33,6 +33,7 @@ import UniformTypeIdentifiers
     desk.onMenu = { [weak self] in self?.statusIcon() }
     desk.openPage = { [weak self] p in self?.open(p) }
     statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    desk.guideVisible = { [weak self] in self?.welcome?.isVisible == true }
     desk.openGuide = { [weak self] in self?.onboard() }
     desk.uninstall = { [weak self] in self?.removeInstallation() }
     menu.autoenablesItems = false
@@ -62,7 +63,9 @@ import UniformTypeIdentifiers
       guard let self else { return }; self.desk.refresh(); self.presentReleaseIfNeeded()
       }
     }
-    showHighlights=desk.updates.needsHighlights(firstUse:!desk.options.welcomed)
+    let firstUse = !desk.options.welcomed
+    desk.updates.noteInstallation(Installation.installedURL.flatMap(Installation.instanceKey(at:)),firstUse:firstUse,missingPermissions:!desk.missingPermissions.isEmpty)
+    showHighlights=desk.updates.needsHighlights(firstUse:firstUse)
     if !desk.options.welcomed {
       // Present after Launch Services has handed activation to the installed copy. Reopen may have already done so.
       DispatchQueue.main.async { [weak self] in
@@ -209,6 +212,7 @@ import UniformTypeIdentifiers
     w.contentView = root
     w.setContentSize(WelcomeView.size)
     w.center()
+    w.delegate=self
     welcome = w
     Self.present(w)
   }
@@ -263,7 +267,10 @@ import UniformTypeIdentifiers
     if erase { do {try Installation.eraseData(library:desk.lib.root,home:FileManager.default.homeDirectoryForCurrentUser,domain:Installation.id,defaults:.standard)} catch {NSAlert(error:error).runModal()} }
     DispatchQueue.main.async { Installation.clearDockRecent(at:bundle); NSApp.terminate(nil) }
   }
-  func windowWillClose(_ notification: Notification) { desk?.stopAudio(); desk?.previewing = false }
+  func windowWillClose(_ notification: Notification) {
+    if let w=notification.object as? NSWindow, w === welcome {desk?.setPractice(nil);welcome=nil}
+    desk?.stopAudio(); desk?.previewing = false
+  }
   func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
     if removingApp { return .terminateNow }
     if let d=desk, d.restartingForUpdate && !d.allowsUpdateRestart {d.updates.allowRestartRetry();return .terminateCancel}

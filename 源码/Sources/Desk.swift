@@ -181,7 +181,13 @@ final class Desk: ObservableObject {
   var openGuide: (() -> Void)?, uninstall: (() -> Void)?
   private var noSpeechTimer:DispatchWorkItem?, tailTimer:DispatchWorkItem?
   private var skipDelivery = false, afterStop: (() -> Void)?
-  var reviewBeforeStopping: Bool { runOptions.reviewFirst }
+  var reviewBeforeStopping: Bool { runOptions.needsReview(continuous:handsFree) }
+  private(set) var practice: DictationPractice?
+  var guideVisible: (() -> Bool)?
+  func setPractice(_ session:DictationPractice?) { press=nil; approvedTake=nil; practice=session }
+  static var composing:Bool { (NSApp?.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true }
+  @Published private(set) var targetName:String?
+  private func bindLabel(_ recipient:ReviewRecipient?) { targetName = recipient?.inputLabel }
   private var lastSoundAt = -Double.infinity, firstWordsAt: TimeInterval?
   static func hasWords(_ text:String)->Bool { text.contains { $0.isLetter || $0.isNumber } }
   private func armNoSpeech(_ id:UUID, grace:Bool=false) {
@@ -222,6 +228,8 @@ final class Desk: ObservableObject {
     key.down = { [weak self] in self?.pressed(at:$0) }
     key.up = { [weak self] in self?.released(at:$0) }
     key.cancel = { [weak self] in
+      if let self, self.guideVisible?() == true { if !Self.composing { self.practice?.reset() }; return }
+      guard !Self.composing else {return}
       self?.press=nil; self?.approvedTake=nil
       if self?.phase == .listen || self?.phase == .finish {
         self?.end(cancel: true)
@@ -230,6 +238,7 @@ final class Desk: ObservableObject {
       }
     }
     key.chord = { [weak self] in
+      if let session=self?.practice {session.chord();return}
       guard let self, let gesture=self.press else {return}
       self.press=nil
       // Using a right modifier as part of another shortcut is not a stop tap.
@@ -285,7 +294,7 @@ final class Desk: ObservableObject {
     let i = Access.insertText.granted
     if allowMic != m { allowMic = m }
     if allowKey != k { allowKey = k }
-    if allowInsert != i { allowInsert = i }
+    if allowInsert != i { allowInsert = i; if i {reauthorization = .idle} }
     // A right-hand modifier needs a keyboard tap. Keep the user's preference, but provide
     // a registered chord immediately while that tap is unavailable. Restore it on grant.
     let wanted = options.trigger, preferred = (!wanted.registered && !k) ? Trigger.shortcut : wanted
@@ -320,6 +329,19 @@ final class Desk: ObservableObject {
     access.step(granted: access == .insertText ? allowInsert : allowKey, mic: microphoneStatus,
                 asked: prompted.contains(access), pending: requestingMic)
   }
+  enum Reauthorization { case idle, clearing, requested, failed }
+  @Published private(set) var reauthorization:Reauthorization = .idle
+  @MainActor func requestFreshAccessibility() {
+    refresh(); guard !allowInsert, reauthorization != .clearing else {return}
+    reauthorization = .clearing
+    Access.clearOldAccessibility(for:Installation.installedURL) { [weak self] ok in
+      guard let self else {return}; self.refresh()
+      if self.allowInsert {self.reauthorization = .idle; return}
+      guard ok else {self.reauthorization = .failed;return}
+      self.reauthorization = .requested; self.prompted.remove(.insertText); self.lastPrompt=nil
+      self.perform(.ask,for:.insertText)
+    }
+  }
   func perform(_ step: Access.Step, for access: Access) {
     refresh()
     // Honor the button that was tapped, not a different action if the OS state just changed.
@@ -337,14 +359,15 @@ final class Desk: ObservableObject {
     }
   }
   func pressed(at time:TimeInterval = ProcessInfo.processInfo.systemUptime) {
-    guard press == nil, !confirming, !restartingForUpdate else { return }
+    if guideVisible?() == true { if NSApp.isActive, !Self.composing {practice?.down(at:time,options:options)}; return }
+    guard !Self.composing, press == nil, !confirming, !restartingForUpdate else { return }
     if phase == .listen && handsFree {
       press = .stop(time)
       if activeTrigger.registered {target?.noteShortcutKey()}
       return
     }
     // Approval belongs to this one recording, even if decoding ends between key-down and key-up.
-    if let id = awaitingReview ? heldReview?.id : (phase == .finish && runOptions.reviewFirst && !skipDelivery ? session : nil) {
+    if let id = awaitingReview ? heldReview?.id : (phase == .finish && reviewBeforeStopping && !skipDelivery ? session : nil) {
       guard reviewShortcutAvailable else {return}
       press = .approve(id,time)
       if activeTrigger.registered { (target ?? heldReview?.target as? InputTarget)?.noteShortcutKey() }
@@ -355,6 +378,7 @@ final class Desk: ObservableObject {
     begin(held: true)
   }
   func released(at time:TimeInterval = ProcessInfo.processInfo.systemUptime) {
+    if guideVisible?() == true { if NSApp.isActive && !Self.composing {practice?.up(at:time)} else {practice?.chord()}; return }
     let gesture=press; press = nil
     if case let .approve(id,down) = gesture {
       guard (0...0.45).contains(time-down), reviewShortcutAvailable else {return}
@@ -364,14 +388,13 @@ final class Desk: ObservableObject {
     }
     guard phase == .listen else { return }
     if case let .stop(down) = gesture {
-      // An explicit stop tap approves continuous dictation; a stop button or a held-key release leaves a draft.
-      if runOptions.reviewFirst && (0...0.45).contains(time-down) && reviewShortcutAvailable { approvedTake=session }
+      guard time >= down else {return}
       end(cancel:false); return
     }
     guard case let .start(t) = gesture else { return }
     // Focus discovery and first-draw layout may outlast a real tap. Measure the key,
     // not the time the main thread took to deliver its release.
-    let short = time-t < 0.23
+    let short = DictationGesture.isTap(time-t)
     if short && runOptions.shortToggle {
       handsFree = true
       onChange?()
@@ -408,10 +431,13 @@ final class Desk: ObservableObject {
     bound?.notePanelInput(kind,at:time)
   }
   var deliveryHint:String? {
-    guard phase == .listen, let target else { return nil }
-    if runOptions.reviewFirst {return handsFree ? "再按确认" : "松开审阅"}
-    guard runOptions.autoInsert, allowInsert, target.acceptsLiveDictation, let name=target.appName else {return nil}
-    return "→ " + name
+    guard [.listen,.finish,.result].contains(phase), phase != .result || awaitingReview || panelEditing,
+          runOptions.autoInsert, options.autoInsert, allowInsert, !skipDelivery else {return nil}
+    return targetName
+  }
+  var gestureHint:String? {
+    if phase == .listen {return handsFree ? (reviewBeforeStopping ? "再按审阅" : "再按结束") : (reviewBeforeStopping ? "松开审阅" : "松开结束")}
+    if awaitingReview && !panelEditing && !confirming {return "短按确认"}; return nil
   }
   // A click merely to read/select must not make the next dictation wait for an empty save.
   private func finishUnchangedEdit(leaving surface:Page?=nil) {
@@ -445,6 +471,7 @@ final class Desk: ObservableObject {
     if activeTrigger.registered, case let .start(t)=press {start=t} else {start=nil}
     presentationOwner=NSWorkspace.shared.frontmostApplication?.processIdentifier
     target = InputTarget.capture(prepare:options.autoInsert,trackLive:options.autoInsert,startKey:start)
+    bindLabel(target)
     fullScreenDisplay=target?.fullScreenDisplay
     if let reason = target?.recordingNotice {
       target = nil
@@ -490,9 +517,10 @@ final class Desk: ObservableObject {
     status = ""
     let saved =
       runOptions.keepAudio ? lib.spool.appendingPathComponent(id.uuidString + ".clips") : nil
+    let mayReview = held ? (runOptions.reviewFirst || (runOptions.shortToggle && runOptions.reviewAfterTap)) : runOptions.reviewAfterTap
     audio.begin(
       id, url: saved, level: runOptions.level, terms: runTerms, policy: policy,
-      learned: learned, previous: previous, compact:runOptions.compactQuiet, recover:!runOptions.reviewFirst, proof:runOptions.proofWords, familiar:recognitionShelf
+      learned: learned, previous: previous, compact:runOptions.compactQuiet, recover:!mayReview, proof:runOptions.proofWords, familiar:recognitionShelf
     ) { [weak self] e in
       guard let s = self, s.session == id else { return }
       s.mic.stop()
@@ -538,7 +566,7 @@ final class Desk: ObservableObject {
       guard let self,self.session==id,self.phase == .listen,let initial=self.target,initial.waitingForEditor else {return}
       if let field=initial.resolveEditor() {
         if let reason=field.recordingNotice {self.end(cancel:true);self.notice(reason);return}
-        self.target=field;self.fullScreenDisplay=field.fullScreenDisplay;self.onChange?()
+        self.target=field;self.bindLabel(field);self.fullScreenDisplay=field.fullScreenDisplay;self.onChange?()
       } else if attempt+1<delays.count {self.bindOpeningEditor(id,attempt:attempt+1)}
     }
   }
@@ -575,7 +603,8 @@ final class Desk: ObservableObject {
   private func finishCapture(_ id: UUID) {
     guard phase == .finish, session == id else { return }
     tailTimer = nil; mic.stop()
-    let opts = runOptions, recipient = target, context = runConversation, location = destination
+    var opts = runOptions; opts.reviewFirst = reviewBeforeStopping
+    let recipient = target, context = runConversation, location = destination
     audio.end(id,cancel:false) { [weak self] heard in
       guard let self, self.session == id else {
         if let u = heard.audio { try? FileManager.default.removeItem(at:u) }; return
@@ -591,6 +620,7 @@ final class Desk: ObservableObject {
     _ heard: Heard, text final: String, id: UUID, options opts: Options,
     target to: ReviewRecipient?, conversation context: UUID?, destination: String
   ) {
+    bindLabel(to)
     let approved = approvedTake == id; approvedTake=nil
     pending?.cancel(); followUp=nil; pendingPicks=nil
     guard Self.hasWords(final) else {
@@ -754,8 +784,14 @@ final class Desk: ObservableObject {
     tail = ""
     dismiss()
   }
+  var capsuleCloseLabel:String { awaitingReview ? "放弃本段，不输入也不保存" : panelEditing ? "关闭并放弃未保存的修改" : "收起悬浮窗" }
+  func closeResult() {
+    guard phase == .result, !confirming else {return}
+    if awaitingReview {discardReview();return}
+    if panelEditing {cancelEdit()}; dismiss()
+  }
   func confirmReview() {
-    guard !confirming,!recordingBusy,editing || awaitingReview,!draft.trimmed.isEmpty,let id=lastID else {return}
+    guard !Self.composing, !confirming,!recordingBusy,editing || awaitingReview,!draft.trimmed.isEmpty,let id=lastID else {return}
     let before=last, text=draft.trimmed, wasPanel=panelEditing
     if rehearing?.origin == .dictate {rehearing=nil}
     if let entry=heldReview {

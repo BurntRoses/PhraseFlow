@@ -11,16 +11,21 @@ struct PassageEditor: NSViewRepresentable {
   var begin: () -> Bool, change: (String) -> Void, save: () -> Void, cancel: () -> Void
   final class TextBox: NSTextView {
     weak var reader: Reader?
-    override var needsPanelToBecomeKey: Bool { reader?.config?.editing == true }
+    override var needsPanelToBecomeKey: Bool { reader?.config?.editable == true }
+    override func windowLevel() -> Int { window?.level.rawValue ?? NSWindow.Level.normal.rawValue }
+    func focusForEditing() {
+      guard let window else {return};window.makeKey();window.makeFirstResponder(self)
+      if window is FloatPanel, window.firstResponder === self {inputContext?.activate();inputContext?.invalidateCharacterCoordinates()}
+    }
     override var undoManager:UndoManager? { reader?.undoStack ?? super.undoManager }
     override func accessibilityPerformPress() -> Bool {
-      guard reader?.enter() == true else {return super.accessibilityPerformPress()}; window?.makeKey(); window?.makeFirstResponder(self); return true
+      guard reader?.enter() == true else {return super.accessibilityPerformPress()}; focusForEditing(); return true
     }
     override func acceptsFirstMouse(for event:NSEvent?) -> Bool { true }
     override func mouseDown(with event:NSEvent) {
       let hit=reader?.plainOffset(at:characterIndexForInsertion(at:convert(event.locationInWindow,from:nil)))
       guard isEditable else {super.mouseDown(with:event);return}; guard reader?.enter() == true else {return}
-      window?.makeKey();window?.makeFirstResponder(self)
+      focusForEditing()
       if let hit {setSelectedRange(NSRange(location:min(hit,string.utf16.count),length:0));return};super.mouseDown(with:event)
     }
     override func shouldChangeText(in range:NSRange,replacementString string:String?) -> Bool {
@@ -32,7 +37,60 @@ struct PassageEditor: NSViewRepresentable {
     override func performKeyEquivalent(with e:NSEvent) -> Bool {
       if !hasMarkedText(),reader?.config?.editing == true,e.modifierFlags.intersection([.command,.option,.control,.shift]) == .command,[1,36,76].contains(e.keyCode) {reader?.config?.save();return true};return super.performKeyEquivalent(with:e)
     }
-    override func didChangeText() { super.didChangeText();reader?.config?.change(string);reader?.fit() }
+    private weak var joinedCandidates:NSWindow?
+    private var originalBehavior:NSWindow.CollectionBehavior = []
+    private var originalLevel:NSWindow.Level = .floating
+    private var candidateWatch:Task<Void,Never>?
+    private func detachCandidate() {
+      guard let w=joinedCandidates else {return}
+      if let panel=w.parent as? FloatPanel {panel.removeChildWindow(w)}
+      w.collectionBehavior=originalBehavior; w.level=originalLevel; joinedCandidates=nil
+    }
+    private func releaseCandidates() {candidateWatch?.cancel();candidateWatch=nil;detachCandidate()}
+    private func anchoredCandidate(_ w:NSWindow, panel:FloatPanel, caret:NSRect) -> Bool {
+      w is NSPanel && w !== panel && w.isVisible && !w.isKeyWindow && w.parent==nil && !w.styleMask.contains(.titled) &&
+      caret.height>0 && w.level.rawValue>panel.level.rawValue && w.frame.insetBy(dx:-24,dy:-max(24,caret.height)).intersects(caret.insetBy(dx:-1,dy:0))
+    }
+    func accountCandidateClick(_ event:NSEvent) {
+      guard let w=event.window, let panel=window as? FloatPanel, panel.firstResponder === self,
+            panel.isKeyWindow,hasMarkedText(),w === joinedCandidates || anchoredCandidate(w,panel:panel,caret:firstRect(forCharacterRange:selectedRange(),actualRange:nil)) else {return}
+      panel.receivedInput?(.left,event.timestamp)
+    }
+    private func followComposition() {
+      guard hasMarkedText(), let panel=window as? FloatPanel, panel.isKeyWindow,
+            panel.screenLimits?.full == true else {releaseCandidates();return}
+      guard candidateWatch == nil else {return}
+      candidateWatch=Task { @MainActor [weak self,weak panel] in
+        // AppKit creates its candidate panel after delivering the first marked text, and can replace it as the list changes.
+        for delay:UInt64 in [0,45_000_000,120_000_000] {
+          if delay>0 {try? await Task.sleep(nanoseconds:delay)}
+          guard !Task.isCancelled,let self,let panel,panel.firstResponder === self,self.hasMarkedText() else {break}
+          let caret=self.firstRect(forCharacterRange:self.selectedRange(),actualRange:nil)
+          // IME candidates hosted by AppKit can be ordered in the app's own desktop, not the foreign full-screen Space.
+          if let w=NSApp.windows.first(where:{!$0.isOnActiveSpace && self.anchoredCandidate($0,panel:panel,caret:caret)}) {
+            self.detachCandidate();self.originalBehavior=w.collectionBehavior;self.originalLevel=w.level;self.joinedCandidates=w
+            w.collectionBehavior=w.collectionBehavior.subtracting([.primary,.auxiliary,.moveToActiveSpace,.fullScreenPrimary,.fullScreenNone]).union([.canJoinAllSpaces,.canJoinAllApplications,.fullScreenAuxiliary])
+            panel.addChildWindow(w,ordered:.above);break
+          }
+        }
+        if !Task.isCancelled {self?.candidateWatch=nil}
+      }
+    }
+    override func resignFirstResponder() -> Bool {
+      let released=super.resignFirstResponder();if released { releaseCandidates() };return released
+    }
+    private var inputDepth=0
+    override func setMarkedText(_ str:Any,selectedRange:NSRange,replacementRange:NSRange) {
+      inputDepth+=1; super.setMarkedText(str,selectedRange:selectedRange,replacementRange:replacementRange);inputDepth-=1;followComposition()
+    }
+    override func insertText(_ str:Any,replacementRange:NSRange) {
+      inputDepth+=1;super.insertText(str,replacementRange:replacementRange);inputDepth-=1;publishCommitted()
+    }
+    override func unmarkText() {super.unmarkText();publishCommitted()}
+    private func publishCommitted() {
+      if inputDepth==0, !hasMarkedText() { releaseCandidates(); if let config=reader?.config,config.editing {config.change(string)} }
+    }
+    override func didChangeText() {super.didChangeText();publishCommitted();reader?.fit()}
   }
   final class Reader: NSScrollView {
     let text = TextBox(), undoStack=UndoManager()
@@ -56,7 +114,9 @@ struct PassageEditor: NSViewRepresentable {
     }
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow();if let monitor {NSEvent.removeMonitor(monitor);self.monitor=nil};guard window != nil else {return}
-      monitor=NSEvent.addLocalMonitorForEvents(matching:.keyDown) { [weak self] e in
+      let mask:NSEvent.EventTypeMask=window is FloatPanel ? [.keyDown,.leftMouseDown] : .keyDown
+      monitor=NSEvent.addLocalMonitorForEvents(matching:mask) { [weak self] e in
+        if e.type == .leftMouseDown {self?.text.accountCandidateClick(e);return e}
         guard let s=self,let c=s.config,let step=c.step,!c.editing,let w=s.window,w.isKeyWindow,e.window === w,w.attachedSheet == nil,[125,126].contains(e.keyCode),e.modifierFlags.intersection([.command,.control,.option,.shift]).isEmpty else {return e}
         if let t=w.firstResponder as? NSTextView,t !== s.text {return e};if w.firstResponder is NSTextField {return e}
         let dir=e.keyCode==125 ? 1 : -1, y=s.contentView.bounds.minY,edge=dir>0 ? s.bottom : 0
@@ -86,7 +146,11 @@ struct PassageEditor: NSViewRepresentable {
       let compare=c.editing || c.compare==c.value ? nil : c.compare, font=NSFont.systemFont(ofSize:c.size,weight:.medium)
       let y=contentView.bounds.minY
       if new {followsNewest=true}
-      config=c;token=c.id;text.isEditable=c.editable;text.isSelectable = !c.followsTail;text.setAccessibilityLabel(c.label)
+      config=c;token=c.id
+      if text.isEditable != c.editable {text.isEditable=c.editable}
+      if text.isSelectable == c.followsTail {text.isSelectable = !c.followsTail};text.setAccessibilityLabel(c.label)
+      // The input method owns its marked range until commit, including across SwiftUI layout passes.
+      if !new && c.editing && text.hasMarkedText() {return}
       let p=NSMutableParagraphStyle();p.lineSpacing=3
       let attrs:[NSAttributedString.Key:Any]=[.font:font,.foregroundColor:NSColor.labelColor,.paragraphStyle:p]
       let restyle=new || lastSize != c.size;lastSize=c.size

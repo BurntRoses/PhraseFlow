@@ -47,14 +47,11 @@ struct SettingsPane: View {
     Surface(inset: Layout.inset) {
       choice("听写快捷键", $d.options.trigger, Trigger.allCases).disabled(d.recordingBusy)
       Divider()
-      switchLine("短按切换持续听写", $d.options.shortToggle)
-        .help("短按一次开始，再按一次结束。按住说话仍可用。")
+      GesturePreferences(d:d)
       Divider()
       switchLine("将定稿输入到原光标", $d.options.autoInsert)
       Divider()
       switchLine("按语境校对用词", $d.options.proofWords).help("关闭后直接采用模型的用词，不加词库提示；仍按所选方式整理表达。")
-      Divider()
-      switchLine("输入前审阅", $d.options.reviewFirst).help("按住说话，松开审阅，再短按确认。连续听写时，短按结束并确认。")
       Divider()
       SuggestionPreference(ask:$d.options.askAboutSuggestions)
     }

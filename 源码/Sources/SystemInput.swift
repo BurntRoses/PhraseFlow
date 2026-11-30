@@ -56,6 +56,20 @@ enum Access: String, CaseIterable {
     }
     // The native alert owns navigation. Its return value is not the user's final decision.
   }
+  // Only remove this installed app's Accessibility decision, never another service or app.
+  // A successful reset is not a grant. The current GUI process must request consent itself.
+  static func clearOldAccessibility(for installed:URL?, completion:@escaping (Bool)->Void) {
+    guard let installed, installed.resolvingSymlinksInPath().standardizedFileURL == Bundle.main.bundleURL.resolvingSymlinksInPath().standardizedFileURL,
+          Bundle.main.bundleIdentifier == Installation.id else {completion(false);return}
+    DispatchQueue.global(qos:.userInitiated).async {
+      let task=Process();task.executableURL=URL(fileURLWithPath:"/usr/bin/tccutil")
+      task.arguments=["reset", Access.insertText.rawValue, Installation.id]
+      task.standardOutput=FileHandle.nullDevice;task.standardError=FileHandle.nullDevice
+      var ok=false
+      do {try task.run();task.waitUntilExit();ok=task.terminationStatus==0} catch {}
+      let result=ok;DispatchQueue.main.async {completion(result)}
+    }
+  }
   func openSettings() {
     let pane: String
     switch self {
@@ -347,6 +361,7 @@ final class PasteLease {
   }
 }
 protocol ReviewRecipient {
+  var inputLabel:String? {get}
   var editable: Bool { get }
   var acceptsReviewedInput: Bool { get }
   var retainedOutcome: InsertOutcome { get }
@@ -355,6 +370,7 @@ protocol ReviewRecipient {
   func insertReviewed(_ text: String, complete: @escaping (InsertOutcome) -> Void)
 }
 extension ReviewRecipient {
+  var inputLabel:String? {nil}
   func insertLive(_ text:String, complete:@escaping(InsertOutcome)->Void) {complete(insert(text))}
   var retainedOutcome: InsertOutcome { .available }
   var acceptsReviewedInput: Bool { editable }
@@ -382,6 +398,7 @@ struct InputTarget: ReviewRecipient {
   }
   var retainedOutcome: InsertOutcome { field == .composer && activity != nil && !acceptsReviewedInput ? .moved : .unavailable }
   private var responder: ResponderPaste?
+  var inputLabel:String? { acceptsLiveDictation && !protected ? appName : nil }
   var acceptsLiveDictation: Bool { canInsertLive || (responder != nil && activity != nil) }
   var recordingNotice: String? {
     switch field {

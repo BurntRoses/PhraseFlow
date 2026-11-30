@@ -313,7 +313,7 @@ struct CaptureCaption: View {
     return d.options.reviewFirst ? "按住说话，松开审阅，再短按确认输入。" : "点进输入框，按住说话，松开即输入。"
   }
   var body:some View {
-    Text(d.phase == .listen ? clockText(d.seconds) + (d.handsFree ? (d.reviewBeforeStopping ? " · 再按确认" : " · 再按结束") : "") : instruction)
+    Text(d.phase == .listen ? clockText(d.seconds) + (d.handsFree ? (d.reviewBeforeStopping ? " · 再按审阅" : " · 再按结束") : "") : instruction)
       .font(.callout).foregroundStyle(.secondary).monospacedDigit()
   }
 }

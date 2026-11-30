@@ -348,7 +348,7 @@ struct FieldSurface: View {
 struct PermissionLine: View {
   @ObservedObject var d: Desk
   let access: Access
-  var emphasized = false
+  var emphasized = false, afterUpdate = false
   @LocalState private var micTip=false
   @LocalState private var accessHelp=false
   var symbol: String {
@@ -371,13 +371,9 @@ struct PermissionLine: View {
         HStack(spacing:5) {Text(access.title).font(.system(size:13,weight:.medium));if access == .microphone {
           Button {micTip.toggle()} label:{Image(systemName:"info.circle").foregroundStyle(.secondary)}.buttonStyle(.plain).accessibilityLabel("减少背景噪声").help("减少背景噪声").popover(isPresented:$micTip){VStack(alignment:.leading,spacing:5){Text("减少背景噪声").font(.headline);Text("录音时，点按菜单栏的麦克风图标。如果有“麦克风模式”，可选择“语音突显”。").fixedSize(horizontal:false,vertical:true)}.padding(14).frame(width:240)}
         } else if access == .insertText && !d.allowInsert {
-          Button { accessHelp.toggle() } label: {Image(systemName:"questionmark.circle").foregroundStyle(.secondary)}
-            .buttonStyle(.plain).accessibilityLabel("辅助功能已打开但没有生效").help("已打开但没有生效？")
-            .popover(isPresented:$accessHelp){VStack(alignment:.leading,spacing:9){
-              Text("已打开但没有生效？").font(.headline)
-              Text("在系统设置的“辅助功能”中，选中旧的如流，点减号移除。再点加号，选择“应用程序”中正在使用的如流并打开开关。若系统提示重新打开，请确认。").fixedSize(horizontal:false,vertical:true)
-              if let url=Installation.installedURL {Button("在访达中显示如流"){NSWorkspace.shared.activateFileViewerSelecting([url])}.deskAction()}
-            }.padding(14).frame(width:264)}
+          if !afterUpdate {Button {accessHelp=true} label:{Image(systemName:"questionmark.circle").foregroundStyle(.secondary)}
+            .buttonStyle(.plain).accessibilityLabel("辅助功能已打开但没有生效").help("已打开但没有生效？")}
+
         }}
         Text(access.purpose).font(.caption).foregroundStyle(.secondary).fixedSize(
           horizontal: false, vertical: true)
@@ -391,11 +387,29 @@ struct PermissionLine: View {
         case .restricted: Text("受系统限制").font(.callout).foregroundStyle(.secondary)
         case .waiting: Text("等待允许").font(.callout).foregroundStyle(.secondary)
         case .ask, .settings:
-          Button(step == .ask ? "允许…" : "打开设置") { d.perform(step, for: access) }
-            .deskAction(primary:emphasized).accessibilityLabel(step == .ask ? "允许" + access.title : "打开" + access.title + "设置")
+          if access == .insertText && d.reauthorization == .clearing {Text("正在清除…").foregroundStyle(.secondary)}
+          else if access == .insertText && afterUpdate && d.reauthorization == .idle {
+            Button("重新授权…"){accessHelp=true}.deskAction(primary:emphasized)
+          } else {
+            Button(step == .ask ? "允许…" : "打开设置") {d.perform(step,for:access)}
+              .deskAction(primary:emphasized).accessibilityLabel(step == .ask ? "允许" + access.title : "打开" + access.title + "设置")
+          }
         }
       }.frame(minWidth: 80, alignment: .trailing)
     }.frame(minHeight: 46)
+    .popover(isPresented:$accessHelp) {
+      VStack(alignment:.leading,spacing:10) {
+        Text("重新授权辅助功能？").font(.headline)
+        Text("只清除如流的辅助功能授权。随后请在系统提示中允许当前版本；录音和设置不会改变。").fixedSize(horizontal:false,vertical:true)
+        HStack {Button("取消"){accessHelp=false}.deskAction();Spacer();Button("清除并重新请求"){accessHelp=false;d.requestFreshAccessibility()}.deskAction(primary:true)}
+      }.padding(14).frame(width:280)
+    }
+    if access == .insertText && !d.allowInsert {
+      if d.reauthorization == .failed { VStack(alignment:.leading,spacing:5) {
+        Text("未能清除旧授权。在系统设置中移除旧的如流，再添加当前应用。").font(.callout)
+        HStack {Button("打开辅助功能设置"){access.openSettings()}.deskAction();if let url=Installation.installedURL {Button("显示当前应用"){NSWorkspace.shared.activateFileViewerSelecting([url])}.deskAction()}}
+      }} else if d.reauthorization == .requested {Text("旧授权已清除，请在系统设置中允许如流。").font(.callout).foregroundStyle(.secondary)}
+    }
   }
 }
 

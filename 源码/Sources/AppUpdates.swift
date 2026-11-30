@@ -8,7 +8,9 @@ import Sparkle
   @Published private(set) var fraction: Double?
   struct Release: Equatable {
     let version: String, build: String, bytes: UInt64, notes: String
+    var delta = false
     var label: String { version }
+    var package:String {delta ? "增量更新" : "完整更新"}
   }
   @Published private(set) var offer: Release?
   @Published var announceOffer = false
@@ -36,6 +38,15 @@ import Sparkle
     guard !build.isEmpty else { return false }
     if firstUse { finishPermissionReminder(); defaults.set(build,forKey:"release.lastOpened"); return false }
     return defaults.string(forKey:"release.lastOpened") != build
+  }
+  func noteInstallation(_ instance:String?, firstUse:Bool, missingPermissions:Bool) {
+    guard let instance else { return }
+    let key="release.installation", old=defaults.string(forKey:key)
+    guard old != instance else { return }; defaults.set(instance,forKey:key)
+    // Different builds get their own check after What's New; a same-build reinstall does not.
+    if old != nil, !firstUse, missingPermissions, defaults.string(forKey:"release.lastOpened") == Self.installed.build {
+      defaults.set(Self.installed.build,forKey:"release.permissionsPending")
+    }
   }
   // A relaunch from System Settings may interrupt this step. Store the unfinished page, never a grant.
   var needsPermissionReminder: Bool { defaults.string(forKey:"release.permissionsPending") == Self.installed.build }
@@ -90,12 +101,22 @@ import Sparkle
     else if let f=cancelAction { clear(); stage = .idle; f() }
   }
   private func clear() { restartWait?.cancel();restartWait=nil;requestedRelaunch=false;offerStage = .notDownloaded;offer=nil;announceOffer=false;decision=nil;cancelAction=nil;resumeInstall=nil;retryQuit=nil;fraction=nil;desk?.restartingForUpdate=false }
-  nonisolated static func trustedAsset(_ u:URL?) -> Bool {
-    guard let u, u.scheme == "https",u.host == "github.com",u.user == nil,u.password == nil,u.port == nil,u.query == nil,u.fragment == nil else {return false}
-    let parts=u.pathComponents
-    return parts.count == 7 && parts[1...4].map{$0.lowercased()} == ["burntroses","shengru","releases","download"] && !parts[5].isEmpty && parts[5] != ".." && ["PhraseFlow.dmg","Shengru.dmg","Shengru.zip"].contains(parts[6])
+  nonisolated static func trustedAsset(_ url:URL?, delta:Bool=false, from:String="", to:String="") -> Bool {
+    guard let url, let parts=URLComponents(url:url,resolvingAgainstBaseURL:false), parts.scheme == "https", parts.host == "github.com",
+          parts.user == nil,parts.password == nil,parts.port == nil,parts.query == nil,parts.fragment == nil else {return false}
+    let path=parts.percentEncodedPath.components(separatedBy:"/")
+    guard path.count==7, path.prefix(5).map({$0.lowercased()}) == ["","burntroses","shengru","releases","download"],
+          path[5].range(of:#"^v[0-9]+(\.[0-9]+){2}$"#,options:.regularExpression) != nil else {return false}
+    if !delta {return ["PhraseFlow.dmg","Shengru.dmg","Shengru.zip"].contains(path[6])}
+    guard let a=UInt64(from),let b=UInt64(to),a<b,String(a)==from,String(b)==to else {return false}
+    return path[6] == "PhraseFlow-\(from)-\(to).delta"
   }
-  func updater(_ updater:SPUUpdater,didFinishLoading appcast:SUAppcast) { authentic=appcast.signingValidationStatus == .succeeded }
+  private var allowedFull=[String:URL]()
+  func updater(_ updater:SPUUpdater,didFinishLoading appcast:SUAppcast) {
+    authentic=appcast.signingValidationStatus == .succeeded; allowedFull.removeAll()
+    guard authentic == true else {return}
+    for item in appcast.items where item.signingValidationStatus == .succeeded && Self.trustedAsset(item.fileURL) && item.installationType == "application" {allowedFull[item.versionString]=item.fileURL}
+  }
   func updaterShouldPromptForPermissionToCheck(forUpdates updater:SPUUpdater) -> Bool { false }
   func updater(_ updater:SPUUpdater, shouldDownloadReleaseNotesForUpdate item:SUAppcastItem) -> Bool { false }
   func show(_ request:SPUUpdatePermissionRequest,reply:@escaping(SUUpdatePermissionResponse)->Void) { reply(SUUpdatePermissionResponse(automaticUpdateChecks:false,sendSystemProfile:false)) }
@@ -107,10 +128,18 @@ import Sparkle
   }
   func showUpdateFound(with item:SUAppcastItem,state:SPUUserUpdateState,reply:@escaping(SPUUserUpdateChoice)->Void) {
     cancelAction=nil
-    guard Self.acceptsSignature(feed:authentic,signedItem:item.signingValidationStatus == .succeeded,stage:state.stage), !item.isInformationOnlyUpdate, Self.trustedAsset(item.fileURL), item.installationType == "application" else { stage = .message("更新来源未通过验证，未安装。"); reply(.dismiss); return }
+    guard Self.acceptsSignature(feed:authentic,signedItem:item.signingValidationStatus == .succeeded,stage:state.stage), !item.isInformationOnlyUpdate, Self.trustedAsset(item.fileURL,delta:item.isDeltaUpdate,from:Self.installed.build,to:item.versionString),
+          (!item.isDeltaUpdate || authentic == nil && state.stage != .notDownloaded || allowedFull[item.versionString] != nil), item.installationType == "application" else { stage = .message("更新来源未通过验证，未安装。"); reply(.dismiss); return }
     if quiet && defaults.string(forKey:"release.ignored") == item.versionString { clear();stage = .idle;reply(.dismiss);return }
-    offer=Release(version:item.displayVersionString,build:item.versionString,bytes:item.contentLength,notes:item.itemDescription?.trimmingCharacters(in:.whitespacesAndNewlines) ?? "")
+    offer=Self.release(item)
     decision=reply; offerStage=state.stage; stage = .found; announceOffer=quiet
+  }
+  private static func release(_ item:SUAppcastItem)->Release {
+    Release(version:item.displayVersionString,build:item.versionString,bytes:item.contentLength,notes:item.itemDescription?.trimmingCharacters(in:.whitespacesAndNewlines) ?? "",delta:item.isDeltaUpdate)
+  }
+  // Sparkle retries a failed patch with the signed parent enclosure, without a second offer.
+  func updater(_ updater:SPUUpdater,willDownloadUpdate item:SUAppcastItem,with request:NSMutableURLRequest) {
+    offer=Self.release(item)
   }
   func showUpdateReleaseNotes(with data:SPUDownloadData) {}
   func showUpdateReleaseNotesFailedToDownloadWithError(_ error:Error) {}
@@ -175,7 +204,7 @@ struct UpdatePane: View {
       }
       if let offer=updates.offer {
         Divider()
-        HStack { Text("新版 \(offer.label)").font(.headline); Spacer(); if offer.bytes>0 {Text(size(offer.bytes)).monospacedDigit().foregroundStyle(.secondary)} }
+        HStack { Text("新版 \(offer.label)").font(.headline); Spacer(); if offer.bytes>0 {Text(offer.package + " · " + size(offer.bytes)).monospacedDigit().foregroundStyle(.secondary)} }
         if !offer.notes.isEmpty {Text(offer.notes).font(.callout).fixedSize(horizontal:false,vertical:true)}
       }
       if updates.stage == .fetching || updates.stage == .preparing {

@@ -7,6 +7,13 @@ enum Installation {
   static let fm = FileManager.default
   static var directories:[URL] { [URL(fileURLWithPath:"/Applications",isDirectory:true),fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications",isDirectory:true)] }
   static func installed(_ url:URL)->Bool { directories.contains(url.standardizedFileURL.deletingLastPathComponent()) }
+  // The directory survives ordinary launches and moves but is replaced by a reinstall.
+  // This identifies installed files only; it neither stores nor implies system consent.
+  static func instanceKey(at url:URL) -> String? {
+    var info=stat()
+    guard stat(url.resolvingSymlinksInPath().path,&info)==0 else {return nil}
+    return "\(info.st_ino):\(info.st_birthtimespec.tv_sec):\(info.st_birthtimespec.tv_nsec)"
+  }
   static func register(_ url:URL) { LSRegisterURL(url as CFURL,true) }
   @MainActor static private(set) var installedURL:URL?
   @MainActor static private(set) var handingOff=false

@@ -22,15 +22,15 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.1.1</string>
+	<string>1.1.2</string>
 	<key>CFBundleVersion</key>
-	<string>32</string>
+	<string>33</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>PhraseFlowReleaseNotes</key>
-	<string>更新后，只需重新开启尚未生效的听写权限。历史、词库和设置照常保留。
-开启输入前审阅后，松开可修改，再短按听写键即可确认输入。连续听写时，短按结束并确认。
-更新进度移到设置页，重启不再被更新提醒挡住。</string>
+	<string>短按和按住可以分别选择直接输入或先审阅。首次使用可在练习对话里试一遍。
+浮窗标明输入去向，可用中文输入法改稿，也可点 × 放弃本段。
+辅助功能已打开却不生效时，可以只清除如流的旧授权。此版起支持后续增量更新。</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>
