@@ -4,7 +4,11 @@
 
 Mac 上的本地中英文听写。点一下要写字的输入框，短按**右 ⌘** 开始听写，再按一次就输入。想先看一眼，按住说话，松开后改字，再短按确认。两种按法都能单独设置。
 
-[下载与版本说明](https://github.com/BurntRoses/shengru/releases) · [English](#english)
+[下载与版本说明](https://github.com/BurntRoses/PhraseFlow/releases) · [English](#english)
+
+> **首次打开：** 如流 1.1.2 候选版尚未经过 Apple 公证。即使弹窗有「移到废纸篓」按钮，也要看提示正文：
+> - **无法验证开发者，或无法检查是否包含恶意软件**：如果你信任本项目，且确认下载的是发布页提供的原文件，可在尝试打开后前往「系统设置 → 隐私与安全性」，为「如流」点「仍要打开」。
+> - **已损坏、将损坏你的电脑，或检测到恶意软件**：请停止安装，不要强行打开。[查看 Apple 对各类提示的说明](https://support.apple.com/zh-cn/102445)
 
 <img src="docs/frost.png" width="570" alt="如流听写悬浮窗，当前行清晰显示，上一行稍淡">
 
@@ -78,12 +82,12 @@ Mac 上的本地中英文听写。点一下要写字的输入框，短按**右 �
 
 </details>
 
-**1.1.2 为候选版，尚未通过 Apple 公证。** 若 macOS 拦截首次打开，请参阅 [Apple 的说明](https://support.apple.com/zh-cn/102445)。更新或重装后，如流会重新检查权限。若系统显示「辅助功能」已开启、如流却不能输入，可在「设置 → 权限与记录」的辅助功能帮助中选择「清除并重新请求」，再按系统提示允许。仅处理如流自己的辅助功能授权，保留录音、词库和设置。
+更新或重装后，如流会重新检查权限。若系统显示「辅助功能」已开启、如流却不能输入，可在「设置 → 权限与记录」的辅助功能帮助中选择「清除并重新请求」，再按系统提示允许。仅处理如流自己的辅助功能授权，保留录音、词库和设置。
 
 也可以用终端安装。源码目录里已有匹配的 `PhraseFlow.dmg` 时会直接使用，无需下载。首次安装后自动打开；已安装时只打开原应用：
 
 ```sh
-git clone --depth 1 https://github.com/BurntRoses/shengru.git PhraseFlow
+git clone --depth 1 https://github.com/BurntRoses/PhraseFlow.git PhraseFlow
 bash PhraseFlow/install.sh
 ```
 
@@ -108,6 +112,12 @@ bash PhraseFlow/install.sh
 
 **PhraseFlow is offline Chinese and English dictation for Mac.** Click a text field. Tap **Right Command** to start and tap again to insert. To review first, hold the key while speaking, release it, then tap to confirm. Both gestures are configurable. In WeChat, PhraseFlow writes a draft; it never sends the message.
 
+[Download for Mac](https://github.com/BurntRoses/PhraseFlow/releases). Choose **Shengru.dmg**, open the disk image, double-click **如流**, then choose **安装并打开** (Install and Open).
+
+> **First launch:** The 1.1.2 pre-release is not notarized by Apple. Read the alert itself, even if it offers **Move to Trash**:
+> - **Unverified developer, or Apple cannot check for malware:** If you trust this project and have the unmodified file from its release page, go to **System Settings → Privacy & Security** after the first attempt and choose **Open Anyway** for **如流**.
+> - **App is damaged, will damage your computer, or malware was detected:** Stop. Do not open the app. [Apple’s guide to these alerts](https://support.apple.com/en-us/102445)
+
 The first-run guide includes a practice conversation. Use the actual shortcut or an on-screen button, edit a draft, then insert it into the practice field or discard it with **×**. The exercise uses no microphone and saves nothing. During real dictation, an arrow shows which app will receive your words. Spell out **G P T** or **P D F** to get **GPT** or **PDF** in the first transcript. Ordinary English words keep their spaces.
 
 The floating transcript shows two lines at a time and stays above full-screen apps. Drag it to the top or bottom edge. Moving the caret within a field PhraseFlow can identify keeps dictation in that field. Clicking the panel does not redirect the text.
@@ -118,6 +128,6 @@ Click a past transcript to edit it. Removed text appears in red and new text in 
 
 One balanced model is bundled; four others are optional downloads. Replay saved audio to check a word, or add names and terms to your personal vocabulary. Dictation, recordings and vocabulary stay on your Mac.
 
-[Download a published build](https://github.com/BurntRoses/shengru/releases) and choose **Shengru.dmg**. Open the disk image, double-click **如流**, then choose **安装并打开** (Install and Open). The installed app opens the first-run guide. The terminal installer also opens the app when it finishes. Starting with 1.1.2, subsequent updates can download a smaller patch. Versions through 1.1.1 need one full download first. For macOS 14+ on Apple silicon and Intel; interface in Simplified Chinese. **This pre-release is not Apple-notarized; macOS may block its first launch, and the app will guide you through any permissions that need to be granted again after updating.** If Accessibility appears enabled but input is unavailable, reset only PhraseFlow’s Accessibility permission from its settings, then approve the current app in macOS. See [Apple’s first-launch guidance](https://support.apple.com/en-us/102445).
+Requires macOS 14 or later on Apple silicon or Intel. The interface is in Simplified Chinese. Both the disk image and terminal installer open the first-run guide after installation. Versions through 1.1.1 need one full download to update; from 1.1.2, smaller patches can be used when available. If Accessibility appears enabled after updating but dictation cannot insert text, reset PhraseFlow’s Accessibility permission in its settings, then approve the current app in macOS.
 
 [构建脚本 / Build script](源码/构建.command) · [第三方许可 / Notices](源码/Resources/Licenses)
