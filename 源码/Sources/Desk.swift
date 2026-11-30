@@ -32,8 +32,11 @@ enum Page: String, CaseIterable {
 }
 @Observable final class DraftBuffer { var text = "" }
 final class Desk: ObservableObject {
-  @Published var settingsSection: SettingsSection = .dictate
+  @Published var settingsSection: SettingsSection = .dictate { didSet {
+    if oldValue == .privacy, settingsSection != .privacy { leavePermissions(.settings) }
+  } }
   @Published var page: Page = .dictate { didSet {
+    if oldValue == .settings, page != .settings { leavePermissions(.settings) }
     if oldValue != page { finishUnchangedEdit(leaving:oldValue) }
     if let r=rehearing, !r.inCapsule, r.origin != page { rehearing=nil }
   } }
@@ -87,6 +90,10 @@ final class Desk: ObservableObject {
   @Published private var prompted = Set<Access>()
   @Published private var requestingMic = false
   private var lastPrompt: (Access, TimeInterval)?
+  @Published private(set) var permissionVisit: PermissionVisit?
+  private(set) var recheckedPermissions = Set<Access>()
+  @Published private var returnedToPermissions = false
+  var reopenForPermissions: ((PermissionPage) -> Void)?
   @Published var rows: [Record]
   private var manualWordKeys = Set<String>(), blockedWordKeys = Set<String>()
   @Published private(set) var frequencies: FrequentWords
@@ -136,8 +143,9 @@ final class Desk: ObservableObject {
   var usingBackupKey:Bool { keyConnected && activeTrigger != options.trigger }
   let models: ModelShelf
   private struct PendingReview {
-    let id: UUID, heard: Heard, options: Options, target: ReviewRecipient?, conversation: UUID?,
+    let id: UUID, heard: Heard, options: Options, conversation: UUID?,
       destination: String
+    var target:ReviewRecipient?
   }
   private var replayStageWatch:AnyCancellable?
   @Published var rehearing: Rehearing? {
@@ -157,6 +165,16 @@ final class Desk: ObservableObject {
   private var delivered: (id: UUID, passage: InputTarget.Passage)?
   private(set) var lastID: UUID?
   private var heldReview: PendingReview?, conversation = ConversationWindow()
+  private var inputOrigin:(id:UUID,target:InputTarget)?
+  @Published private(set) var choosingField=false
+  @Published private var missedField=false
+  var offersFieldChoice:Bool {
+    phase == .result && !confirming && !panelEditing && !mayHaveDelivered && !choosingField && allowInsert && options.autoInsert
+      && inputOrigin?.id==lastID && inputOrigin?.target.canChooseField==true && (missedField || (awaitingReview && !canSendReviewed))
+  }
+  func chooseField() {
+    guard offersFieldChoice else {return};pending?.cancel();choosingField=true;status="点回输入框，再短按";onChange?()
+  }
   private var runConversation: UUID?, destination = "", retryAfter = Date.distantPast
   @Published var options: Options {
     didSet {
@@ -205,7 +223,7 @@ final class Desk: ObservableObject {
   let audio: SessionAudio
   let mic: CaptureDevice
   let key = Hotkey()
-  private enum Press { case start(TimeInterval), stop(TimeInterval), approve(UUID, TimeInterval) }
+  private enum Press { case start(TimeInterval), stop(TimeInterval), approve(UUID, TimeInterval), choose(UUID,TimeInterval,InputTarget?) }
   private var approvedTake: UUID?
   private var target: InputTarget?, session: UUID?, press: Press?, tag = UUID(),
     runOptions = Options(), runTerms: [Term] = []
@@ -319,41 +337,76 @@ final class Desk: ObservableObject {
     if options.autoInsert && !allowInsert { return "在其他应用中输入需要辅助功能权限" }
     return options.autoInsert ? "可在光标处听写" : "自动输入已关闭"
   }
-  var missingPermissions: [Access] {
+  var requiredPermissions: [Access] {
     var needed: [Access] = [.microphone]
     if options.autoInsert { needed.append(.insertText) }
     if !options.trigger.registered { needed.append(.keyboard) }
-    return needed.filter { permissionStep($0) != .allowed }
+    return needed
   }
+  var missingPermissions: [Access] { requiredPermissions.filter { permissionStep($0) != .allowed } }
   func permissionStep(_ access: Access) -> Access.Step {
     access.step(granted: access == .insertText ? allowInsert : allowKey, mic: microphoneStatus,
                 asked: prompted.contains(access), pending: requestingMic)
   }
   enum Reauthorization { case idle, clearing, requested, failed }
   @Published private(set) var reauthorization:Reauthorization = .idle
-  @MainActor func requestFreshAccessibility() {
+  func beginPermissionVisit(_ access: Access, on page: PermissionPage, openedSettings: Bool) {
+    var visit = permissionVisit.flatMap { $0.page == page ? $0 : nil } ?? PermissionVisit(page: page, requested: [])
+    visit.requested.insert(access); visit.save(); permissionVisit = visit
+    returnedToPermissions = openedSettings
+  }
+  func returnedToApp() {
+    refresh(retryKeyboard:true)
+    if permissionVisit != nil { returnedToPermissions = true }
+  }
+  func resumePermissions(_ visit: PermissionVisit) {
+    recheckedPermissions = visit.requested
+    prompted.formUnion(visit.requested.subtracting([.microphone]))
+    refresh(retryKeyboard:true)
+  }
+  func leavePermissions(_ page: PermissionPage) {
+    guard permissionVisit?.page == page else { return }
+    PermissionVisit.clear(); permissionVisit = nil; returnedToPermissions = false
+  }
+  func offersPermissionReopen(on page: PermissionPage) -> Bool {
+    guard returnedToPermissions, let visit = permissionVisit, visit.page == page else { return false }
+    return visit.requested.contains { access in
+      switch access {
+      case .microphone: return microphoneStatus == .denied
+      case .insertText: return !allowInsert
+      case .keyboard: return !options.trigger.registered && (!allowKey || usingBackupKey || !keyConnected)
+      }
+    }
+  }
+  @MainActor var canQuitForPermissions: Bool {
+    allowsUpdateRestart && !panelEditing && !choosingField && rehearing == nil && !restartingForUpdate
+      && !updates.busy && reauthorization != .clearing && !Self.composing
+  }
+  @MainActor func requestFreshAccessibility(from page: PermissionPage) {
     refresh(); guard !allowInsert, reauthorization != .clearing else {return}
     reauthorization = .clearing
-    Access.clearOldAccessibility(for:Installation.installedURL) { [weak self] ok in
+    Access.clearOldAccessibility { [weak self] ok in
       guard let self else {return}; self.refresh()
       if self.allowInsert {self.reauthorization = .idle; return}
       guard ok else {self.reauthorization = .failed;return}
       self.reauthorization = .requested; self.prompted.remove(.insertText); self.lastPrompt=nil
-      self.perform(.ask,for:.insertText)
+      self.perform(.ask,for:.insertText,from:page)
     }
   }
-  func perform(_ step: Access.Step, for access: Access) {
+  func perform(_ step: Access.Step, for access: Access, from page: PermissionPage? = nil) {
     refresh()
     // Honor the button that was tapped, not a different action if the OS state just changed.
     guard step == permissionStep(access) else { return }
     switch step {
     case .ask:
+      if let page { beginPermissionVisit(access, on:page, openedSettings:false) }
       lastPrompt = (access, ProcessInfo.processInfo.systemUptime)
       if access == .microphone { requestingMic = true }
       else { prompted.insert(access) }
       access.askSystem { [weak self] in self?.requestingMic = false; self?.refresh(retryKeyboard: true) }
     case .settings:
       if let (a,t) = lastPrompt, a == access, ProcessInfo.processInfo.systemUptime - t <= NSEvent.doubleClickInterval { return }
+      if let page { beginPermissionVisit(access, on:page, openedSettings:true) }
       access.openSettings()
     default: break
     }
@@ -361,6 +414,11 @@ final class Desk: ObservableObject {
   func pressed(at time:TimeInterval = ProcessInfo.processInfo.systemUptime) {
     if guideVisible?() == true { if NSApp.isActive, !Self.composing {practice?.down(at:time,options:options)}; return }
     guard !Self.composing, press == nil, !confirming, !restartingForUpdate else { return }
+    if choosingField, phase == .result, let origin=inputOrigin, origin.id==lastID {
+      // Capture the field at the deliberate confirmation press, not from the retry button
+      // (the panel may have focus then) or from whatever app is active on key release.
+      press = .choose(origin.id,time,origin.target.chosenField(startKey:activeTrigger.registered ? time : nil));return
+    }
     if phase == .listen && handsFree {
       press = .stop(time)
       if activeTrigger.registered {target?.noteShortcutKey()}
@@ -380,6 +438,17 @@ final class Desk: ObservableObject {
   func released(at time:TimeInterval = ProcessInfo.processInfo.systemUptime) {
     if guideVisible?() == true { if NSApp.isActive && !Self.composing {practice?.up(at:time)} else {practice?.chord()}; return }
     let gesture=press; press = nil
+    if case let .choose(id,down,field)=gesture {
+      guard choosingField, phase == .result, lastID==id, (0...0.45).contains(time-down), allowInsert, options.autoInsert else {return}
+      guard !mayHaveDelivered, let field, field.chosenFieldStillFocused, !awaitingReview || field.acceptsReviewedInput else {
+        status="请点原窗口的输入框";onChange?();return
+      }
+      bindLabel(field)
+      if heldReview?.id==id, awaitingReview {heldReview?.target=field;commitReview(requiringInput:true)}
+      else {confirming=true;choosingField=false;field.insertLive(last){ [weak self] out in
+        guard let self,self.lastID==id else {return};self.confirming=false;self.presentResult(out,id:id)
+      }};return
+    }
     if case let .approve(id,down) = gesture {
       guard (0...0.45).contains(time-down), reviewShortcutAvailable else {return}
       if awaitingReview, heldReview?.id == id { approveReview(id) }
@@ -415,9 +484,10 @@ final class Desk: ObservableObject {
     guard heldReview?.id == id, awaitingReview, reviewShortcutAvailable else {return}
     // Do not silently turn a requested insertion into a local save. Keep the draft editable if the recipient is lost.
     if heldReview?.options.autoInsert == true && options.autoInsert && !canSendReviewed {
+      if offersFieldChoice {chooseField();return}
       status = allowInsert ? "未找到原输入框，定稿已保留" : "自动输入需要辅助功能权限"; onChange?(); return
     }
-    confirmReview()
+    commitReview(requiringInput: heldReview?.options.autoInsert == true && options.autoInsert)
   }
   func toggle() {
     if phase == .listen { end(cancel: false) } else if phase != .finish { begin(held: false) }
@@ -431,11 +501,13 @@ final class Desk: ObservableObject {
     bound?.notePanelInput(kind,at:time)
   }
   var deliveryHint:String? {
+    if choosingField {return inputOrigin?.target.appName}
     guard [.listen,.finish,.result].contains(phase), phase != .result || awaitingReview || panelEditing,
           runOptions.autoInsert, options.autoInsert, allowInsert, !skipDelivery else {return nil}
     return targetName
   }
   var gestureHint:String? {
+    if choosingField {return nil}
     if phase == .listen {return handsFree ? (reviewBeforeStopping ? "再按审阅" : "再按结束") : (reviewBeforeStopping ? "松开审阅" : "松开结束")}
     if awaitingReview && !panelEditing && !confirming {return "短按确认"}; return nil
   }
@@ -485,6 +557,7 @@ final class Desk: ObservableObject {
       notice("需要麦克风权限")
       return
     }
+    inputOrigin=nil;choosingField=false;missedField=false
     rehearing = nil
     previewing = false
     screen = target?.displayArea ?? PanelSpace().foregroundDisplay()?.frame ?? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }?.frame
@@ -561,9 +634,9 @@ final class Desk: ObservableObject {
   // A newly activated web editor can publish its focused field just after key-down.
   // Bind only during this opening interval, never by looking for a new target at delivery.
   private func bindOpeningEditor(_ id:UUID,attempt:Int) {
-    let delays=[0.12,0.32,0.65,0.9]
+    let delays=[0.08,0.18,0.4,0.75,1.0,0.65]
     DispatchQueue.main.asyncAfter(deadline:.now()+delays[attempt]) { [weak self] in
-      guard let self,self.session==id,self.phase == .listen,let initial=self.target,initial.waitingForEditor else {return}
+      guard let self,self.session==id,self.recordingBusy,!self.skipDelivery,let initial=self.target,initial.waitingForEditor else {return}
       if let field=initial.resolveEditor() {
         if let reason=field.recordingNotice {self.end(cancel:true);self.notice(reason);return}
         self.target=field;self.bindLabel(field);self.fullScreenDisplay=field.fullScreenDisplay;self.onChange?()
@@ -585,14 +658,16 @@ final class Desk: ObservableObject {
   func end(cancel: Bool) {
     guard recordingBusy, let id = session else { return }
     noSpeechTimer?.cancel(); noSpeechTimer = nil
-    press = nil; handsFree = false; level = 0
     if cancel {
+      press=nil;handsFree=false;level=0
       tailTimer?.cancel(); tailTimer = nil; mic.stop()
       session = nil; target = nil; approvedTake=nil; tag = UUID(); phase = .idle
       audio.end(id, cancel:true) { _ in }
       onChange?(); onMenu?(); didStop(); return
     }
-    guard phase == .listen else { return }; phase = .finish
+    guard phase == .listen else { return }
+    // Keep this take’s gesture until decoding returns, including a confirmation tap during proofreading.
+    press=nil;level=0;phase = .finish
     onChange?(); onMenu?()
     if skipDelivery { finishCapture(id); return }
     let work = DispatchWorkItem { [weak self] in self?.finishCapture(id) }
@@ -604,12 +679,15 @@ final class Desk: ObservableObject {
     guard phase == .finish, session == id else { return }
     tailTimer = nil; mic.stop()
     var opts = runOptions; opts.reviewFirst = reviewBeforeStopping
-    let recipient = target, context = runConversation, location = destination
+    let context = runConversation, location = destination
     audio.end(id,cancel:false) { [weak self] heard in
       guard let self, self.session == id else {
         if let u = heard.audio { try? FileManager.default.removeItem(at:u) }; return
       }
-      self.target = nil; self.session = nil
+      // The decoder can finish after the original window publishes its editor. Use the
+      // latest binding from this same take, not a snapshot from when recording stopped.
+      let recipient = self.target.flatMap { $0.waitingForEditor ? ($0.resolveEditor() ?? $0) : $0 }
+      self.target = nil; self.session = nil; self.handsFree=false
       self.receive(heard,text:heard.final,id:id,options:opts,target:self.skipDelivery ? nil : recipient,
                    conversation:context,destination:location)
       self.didStop()
@@ -620,7 +698,7 @@ final class Desk: ObservableObject {
     _ heard: Heard, text final: String, id: UUID, options opts: Options,
     target to: ReviewRecipient?, conversation context: UUID?, destination: String
   ) {
-    bindLabel(to)
+    bindLabel(to);choosingField=false;missedField=false;inputOrigin=nil
     let approved = approvedTake == id; approvedTake=nil
     pending?.cancel(); followUp=nil; pendingPicks=nil
     guard Self.hasWords(final) else {
@@ -628,9 +706,8 @@ final class Desk: ObservableObject {
       previewing=false; phase = .idle; status=""; stable=""; tail=""; needsCopy=false; showEdits=false; onChange?(); onMenu?()
       return
     }
-    let entry = PendingReview(
-      id: id, heard: heard, options: opts, target: to, conversation: context,
-      destination: destination)
+    if opts.autoInsert, options.autoInsert, let origin=to as? InputTarget, origin.canChooseField {inputOrigin=(id,origin)}
+    let entry = PendingReview(id:id,heard:heard,options:opts,conversation:context,destination:destination,target:to)
     self.tag = id
     self.lastID = id
     self.delivered = nil
@@ -699,6 +776,8 @@ final class Desk: ObservableObject {
       };return
     }
     status = out.title
+    choosingField=false;missedField=out.canChooseField && !out.mayHaveReachedEditor
+    if !missedField {inputOrigin=nil}
     icon = out.symbol
     needsCopy = out.keep
     insertedEarlier = out.confirmed
@@ -714,7 +793,7 @@ final class Desk: ObservableObject {
   private var hasApplicableChoices:Bool {readingChoices.contains{$0.range(in:reviewText) != nil}}
   var holdingSuggestions:Bool {phase == .result && followUp != nil && followUp?.id == lastID}
   var suggestionView:SuggestionView? {
-    guard phase == .result, !panelEditing, hasApplicableChoices || canUndoReading else {return nil}
+    guard phase == .result, !panelEditing, !choosingField, hasApplicableChoices || canUndoReading else {return nil}
     if let replay=capsuleReplay, case .done = replay.stage {} else if capsuleReplay != nil {return nil}
     return holdingSuggestions ? followUp?.view : .prompt
   }
@@ -790,14 +869,16 @@ final class Desk: ObservableObject {
     if awaitingReview {discardReview();return}
     if panelEditing {cancelEdit()}; dismiss()
   }
-  func confirmReview() {
+  func confirmReview() { commitReview(requiringInput:false) }
+  private func commitReview(requiringInput:Bool) {
     guard !Self.composing, !confirming,!recordingBusy,editing || awaitingReview,!draft.trimmed.isEmpty,let id=lastID else {return}
     let before=last, text=draft.trimmed, wasPanel=panelEditing
     if rehearing?.origin == .dictate {rehearing=nil}
     if let entry=heldReview {
       let to=canSendReviewed ? entry.target : nil
+      if requiringInput && to == nil {status="请点原窗口的输入框";onChange?();return}
       guard store(entry,text:text) else {return}
-      rememberChange(learningBase,text,record:id,picked:readingTrail.filter{$0.id==id && $0.inDraft}.flatMap(\.picked)); heldReview=nil; awaitingReview=false; editing=false;panelEditing=false
+      rememberChange(learningBase,text,record:id,picked:readingTrail.filter{$0.id==id && $0.inDraft}.flatMap(\.picked)); heldReview=nil; awaitingReview=false; choosingField=false; editing=false;panelEditing=false
       readingChoices=readingChoices.filter{$0.range(in:text) != nil};followUp=nil;readingEdit=nil;draft=text;last=text;stable=text;tail="";showEdits=false
       onChange?()
       if let to { confirming=true; to.insertReviewed(text) { [weak self] out in guard let self,self.lastID==id else{return};self.confirming=false;self.presentResult(out,id:id) } }
@@ -999,7 +1080,7 @@ final class Desk: ObservableObject {
   }
   private var mayAutoHide: Bool {
     if phase == .notice {return true}
-    return phase == .result && !holdingSuggestions && !hoveringPanel && !editing && !awaitingReview && !confirming && capsuleReplay == nil
+    return phase == .result && !choosingField && !holdingSuggestions && !hoveringPanel && !editing && !awaitingReview && !confirming && capsuleReplay == nil
   }
   private func hide(in time: Double) {
     pending?.cancel()
@@ -1018,6 +1099,7 @@ final class Desk: ObservableObject {
   func dismiss() {
     guard phase != .listen && phase != .finish, !editing, !awaitingReview, !confirming else { return }
     pending?.cancel()
+    inputOrigin=nil;choosingField=false;missedField=false
     followUp=nil; pendingPicks=nil; hoveringPanel=false
     phase = .idle
     if rehearing?.inCapsule == true { rehearing=nil }

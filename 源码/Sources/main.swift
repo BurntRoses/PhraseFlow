@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
   private var welcome: NSWindow?
   private var finishingForQuit = false, removingApp = false, showHighlights = false
   private var releaseWindow:NSWindow?
+  private var permissionQuit = false
   func applicationDidFinishLaunching(_ notification: Notification) {
     let bundle=Bundle.main.bundleURL.standardizedFileURL
     guard Installation.prepare(bundle) else {
@@ -35,6 +36,7 @@ import UniformTypeIdentifiers
     statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     desk.guideVisible = { [weak self] in self?.welcome?.isVisible == true }
     desk.openGuide = { [weak self] in self?.onboard() }
+    desk.reopenForPermissions = { [weak self] page in self?.reopenForPermissions(page) }
     desk.uninstall = { [weak self] in self?.removeInstallation() }
     menu.autoenablesItems = false
     menu.delegate = self
@@ -66,13 +68,19 @@ import UniformTypeIdentifiers
     let firstUse = !desk.options.welcomed
     desk.updates.noteInstallation(Installation.installedURL.flatMap(Installation.instanceKey(at:)),firstUse:firstUse,missingPermissions:!desk.missingPermissions.isEmpty)
     showHighlights=desk.updates.needsHighlights(firstUse:firstUse)
-    if !desk.options.welcomed {
+    // Take the bookmark only in the installed process, never in a disk-image installer.
+    if let visit=PermissionVisit.take() {
+      desk.resumePermissions(visit)
+      if firstUse || visit.page == .guide { onboard(resumePermissions:true) }
+      else { desk.settingsSection = .privacy; open(.settings) }
+    } else if firstUse {
       // Present after Launch Services has handed activation to the installed copy. Reopen may have already done so.
       DispatchQueue.main.async { [weak self] in
         guard let self, self.welcome == nil, !self.desk.options.welcomed else { return }
         self.onboard()
       }
-    } else if showHighlights || desk.updates.needsPermissionReminder { open(.dictate) }
+    } else if showHighlights { open(.dictate) }
+    else { openPendingPermissions() }
     desk.updates.check(quiet:true)
   }
   private func installMenu() {
@@ -86,7 +94,7 @@ import UniformTypeIdentifiers
     w.addItem(withTitle:"最小化",action:#selector(NSWindow.performMiniaturize(_:)),keyEquivalent:"m"); w.addItem(withTitle:"关闭窗口",action:#selector(NSWindow.performClose(_:)),keyEquivalent:"w"); NSApp.windowsMenu=w; NSApp.mainMenu=main
   }
   func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { false }
-  func applicationDidBecomeActive(_ notification: Notification) { desk?.refresh(retryKeyboard:true) }
+  func applicationDidBecomeActive(_ notification: Notification) { desk?.returnedToApp() }
   private func statusIcon() {
     let listening = desk?.phase == .listen
     guard let button = statusItem?.button else { return }
@@ -190,7 +198,7 @@ import UniformTypeIdentifiers
     }
     if let window { Self.present(window) }
   }
-  private func onboard() {
+  private func onboard(resumePermissions: Bool = false) {
     if let welcome, welcome.isVisible { Self.present(welcome); return }
     let w = NSWindow(
       contentRect: NSRect(origin: .zero, size: WelcomeView.size), styleMask: [.titled, .closable],
@@ -200,7 +208,7 @@ import UniformTypeIdentifiers
     w.titlebarAppearsTransparent = true
     w.collectionBehavior = [.moveToActiveSpace,.fullScreenAuxiliary]
     w.isReleasedWhenClosed = false
-    let v = WelcomeView(d: desk) { [weak self] in
+    let v = WelcomeView(d: desk, resumePermissions: resumePermissions) { [weak self] in
       guard let s = self else { return }
       s.desk.options.welcomed = true
       s.welcome?.orderOut(nil)
@@ -221,15 +229,13 @@ import UniformTypeIdentifiers
           welcome?.isVisible != true,desk.options.welcomed,desk.allowsUpdateRestart,desk.phase == .idle else {return}
     let updates=desk.updates, page:ReleasePage
     if showHighlights { page = .highlights }
-    else if updates.needsPermissionReminder {
-      let missing=desk.missingPermissions
-      guard !missing.isEmpty else {updates.finishPermissionReminder();return};page = .permissions(missing)
-    } else if updates.stage == .found, updates.announceOffer, let offer=updates.offer {
+    else if updates.stage == .found, updates.announceOffer, let offer=updates.offer {
+      guard desk.permissionVisit == nil else {return}
       guard !(desk.page == .settings && desk.settingsSection == .updates) else {updates.announceOffer=false;return}
       page = .offer(offer,updates.installTitle);updates.announceOffer=false
     } else {return}
     let sheet=NSWindow(contentRect:NSRect(x:0,y:0,width:444,height:240),styleMask:[.titled],backing:.buffered,defer:false)
-    switch page {case .highlights: sheet.title="新版特性";case .permissions:sheet.title="听写权限";case .offer:sheet.title="如流更新"}
+    switch page {case .highlights: sheet.title="新版特性";case .offer:sheet.title="如流更新"}
     sheet.isReleasedWhenClosed=false
     var choice:ReleaseAction?
     let host=NSHostingView(rootView:ReleaseSheet(d:desk,page:page){ [weak w,weak sheet] action in
@@ -243,12 +249,28 @@ import UniformTypeIdentifiers
         switch choice {
         case .install: self.updatesPage();updates.install()
         case .ignore: updates.ignore()
-        case .next: self.showHighlights=false; self.desk.refresh();updates.sawHighlights(missingPermissions:!self.desk.missingPermissions.isEmpty);self.presentReleaseIfNeeded()
-        case .done: updates.finishPermissionReminder()
+        case .next: self.showHighlights=false; self.desk.refresh();updates.sawHighlights(missingPermissions:!self.desk.missingPermissions.isEmpty);self.openPendingPermissions()
         case .later,nil: break
         }
       }
     }
+  }
+  // The release note is a sheet; the actual permission controls must not be. A modal
+  // sheet can prevent a quit initiated by System Settings from reaching the delegate.
+  private func openPendingPermissions() {
+    guard desk.updates.needsPermissionReminder else { return }
+    desk.updates.finishPermissionReminder()
+    if !desk.missingPermissions.isEmpty { desk.settingsSection = .privacy; open(.settings) }
+  }
+  private func reopenForPermissions(_ page:PermissionPage) {
+    guard !permissionQuit,let visit=desk.permissionVisit,visit.page==page else {return}
+    guard desk.canQuitForPermissions else { explainBusy(); return }
+    visit.save(); permissionQuit=true
+    NSApp.terminate(nil)
+  }
+  private func explainBusy() {
+    let alert=NSAlert(); alert.messageText="暂时不能重新打开"; alert.informativeText="请先完成当前听写、审阅或安装。"
+    alert.addButton(withTitle:"好"); alert.runModal()
   }
   private func removeInstallation() {
     guard desk.allowsUpdateRestart,!desk.updates.busy else { return }
@@ -259,13 +281,17 @@ import UniformTypeIdentifiers
     if erase {
       let b=NSAlert();b.alertStyle = .warning;b.messageText="永久删除本机资料并卸载？";b.informativeText="所有听写文字、录音、自建词库、修改记忆、已装模型和设置都将删除，无法恢复。";b.addButton(withTitle:"取消");b.addButton(withTitle:"删除资料并卸载");guard b.runModal() == .alertSecondButtonReturn else {return}
     }
-    let bundle=Bundle.main.bundleURL
-    guard Installation.installed(bundle), Bundle.main.bundleIdentifier == Installation.id else {return}
+    guard let bundle=Installation.updateBundle()?.bundleURL else {return}
     do {try FileManager.default.trashItem(at:bundle,resultingItemURL:nil)} catch {NSAlert(error:error).runModal();return}
     removingApp=true;refreshTimer?.invalidate();desk.shutdown()
     NSApp.setActivationPolicy(.accessory)
     if erase { do {try Installation.eraseData(library:desk.lib.root,home:FileManager.default.homeDirectoryForCurrentUser,domain:Installation.id,defaults:.standard)} catch {NSAlert(error:error).runModal()} }
     DispatchQueue.main.async { Installation.clearDockRecent(at:bundle); NSApp.terminate(nil) }
+  }
+  func windowShouldClose(_ sender:NSWindow) -> Bool {
+    if sender === welcome { desk?.leavePermissions(.guide) }
+    if sender === window { desk?.leavePermissions(.settings) }
+    return true
   }
   func windowWillClose(_ notification: Notification) {
     if let w=notification.object as? NSWindow, w === welcome {desk?.setPractice(nil);welcome=nil}
@@ -273,6 +299,18 @@ import UniformTypeIdentifiers
   }
   func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
     if removingApp { return .terminateNow }
+    if permissionQuit {
+      permissionQuit=false
+      guard desk.canQuitForPermissions else { explainBusy(); return .terminateCancel }
+      do { try Installation.reopenAfterExit(); return .terminateNow }
+      catch { NSAlert(error:error).runModal(); return .terminateCancel }
+    }
+    if let d=desk, let visit=d.permissionVisit, !d.restartingForUpdate {
+      // Settings can activate this app before asking it to quit. Activation is not a
+      // reliable signal of who requested termination. Keep a pending take in either case.
+      guard d.canQuitForPermissions else { explainBusy(); return .terminateCancel }
+      visit.save() // the user may have spent a while in System Settings
+    }
     if let d=desk, d.restartingForUpdate && !d.allowsUpdateRestart {d.updates.allowRestartRetry();return .terminateCancel}
     if finishingForQuit { return .terminateLater }
     if let d = desk, d.recordingBusy {
@@ -291,8 +329,9 @@ import UniformTypeIdentifiers
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
     guard desk != nil else { return false } // The installer has no dictation workspace.
-    if desk?.options.welcomed == false {
-      if let welcome, welcome.isVisible { Self.present(welcome) } else { onboard() }
+    if let welcome, welcome.isVisible { Self.present(welcome) }
+    else if let window, window.isVisible { Self.present(window) }
+    else if desk?.options.welcomed == false { onboard()
     } else {
       open(.dictate)
     }

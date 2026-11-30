@@ -38,8 +38,12 @@ struct WelcomeView: View {
       }
     }
   }
-  @LocalState private var step: Step = .welcome
+  @LocalState private var step: Step
   @LocalState private var lesson = DictationPractice()
+  init(d: Desk, resumePermissions: Bool = false, complete: @escaping () -> Void) {
+    self.d = d; self.complete = complete
+    _step = LocalState(initialValue: resumePermissions ? .permissions : .welcome)
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
@@ -77,7 +81,10 @@ struct WelcomeView: View {
     .padding(22)
     .frame(width: Self.size.width, height: Self.size.height)
     .background(Layout.canvas).tint(.inkMint).workspaceKeyboard()
-    .onChange(of:step) { _, next in lesson.reset(); d.setPractice(next == .practice ? lesson : nil) }
+    .onChange(of:step) { previous, next in
+      if previous == .permissions { d.leavePermissions(.guide) }
+      lesson.reset(); d.setPractice(next == .practice ? lesson : nil)
+    }
     .onDisappear { lesson.reset(); d.setPractice(nil) }
     .onReceive(NotificationCenter.default.publisher(for:NSApplication.didResignActiveNotification)) { _ in lesson.chord() }
   }
@@ -107,7 +114,7 @@ struct WelcomeView: View {
         }.font(.callout).foregroundStyle(.secondary)
       }
     case .permissions:
-      Surface(inset: 16) { PermissionRows(d: d) }
+      Surface(inset: 16) { PermissionRows(d: d, page:.guide) }
     case .gestures:
       Surface(inset:16) {
         GesturePreferences(d:d); Divider(); SuggestionPreference(ask:$d.options.askAboutSuggestions)
@@ -131,8 +138,8 @@ struct WelcomeView: View {
   }
 }
 
-enum ReleasePage { case offer(AppUpdates.Release, String), highlights, permissions([Access]) }
-enum ReleaseAction { case later, install, ignore, next, done }
+enum ReleasePage { case offer(AppUpdates.Release, String), highlights }
+enum ReleaseAction { case later, install, ignore, next }
 
 struct ReleaseSheet:View {
   @ObservedObject var d:Desk
@@ -147,12 +154,6 @@ struct ReleaseSheet:View {
         header("如流已更新",AppUpdates.installed.label)
         Divider();Text(AppUpdates.installed.notes).lineSpacing(4).fixedSize(horizontal:false,vertical:true)
         HStack {Spacer();button(d.missingPermissions.isEmpty ? "开始使用" : "继续设置权限",.next,primary:true).keyboardShortcut(.defaultAction)}
-      case .permissions(let entries):
-        header("听写权限",nil)
-        Surface(inset:14) {ForEach(Array(entries.enumerated()),id:\.element){index,access in
-          if index>0 {Divider()};PermissionLine(d:d,access:access,emphasized:d.missingPermissions.first == access,afterUpdate:true)
-        }}
-        HStack {Spacer();if d.missingPermissions.isEmpty {button("完成",.done,primary:true).keyboardShortcut(.defaultAction)} else {button("稍后设置",.done)}}
       case .offer(let offer,let installTitle):
         header("如流有新版本",offer.label + (offer.bytes>0 ? " · " + offer.package + " · " + ByteCountFormatter.string(fromByteCount:Int64(clamping:offer.bytes),countStyle:.file) : ""))
         if !offer.notes.isEmpty {Divider();Text(offer.notes).lineSpacing(4).fixedSize(horizontal:false,vertical:true)}

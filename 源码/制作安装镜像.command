@@ -14,7 +14,7 @@ if [ "$mode" = release ]; then
   codesign --verify -R='anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$app" || { echo '请先用 Developer ID Application 构建并签名。' >&2; exit 1; }
 fi
 work="$(mktemp -d)"; stage="$(mktemp -d "$(dirname "$out")/.voice-image.XXXXXX")"; trap 'rm -rf "$work" "$stage"' EXIT
-# The single visible item is the app's installer. A Finder drag is only a copy and cannot launch its destination.
+# Double-click installs and launches; Finder can replace an older copy whose updater cannot run.
 bundle="$work/如流.app"; ditto "$app" "$bundle"
 notarize(){ xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait --output-format json > "$stage/receipt.json"; if [ "$(plutil -extract status raw -o - "$stage/receipt.json")" != Accepted ]; then cat "$stage/receipt.json" >&2; echo '未获公证，不会生成分发镜像。' >&2;exit 1;fi; }
 if [ "$mode" = release ]; then

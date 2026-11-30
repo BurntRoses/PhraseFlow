@@ -2,16 +2,17 @@
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
 --><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
  <channel><title>如流 · PhraseFlow</title><link>https://github.com/BurntRoses/shengru</link><description>macOS</description>
-  <item><title>如流 1.1.2</title><pubDate>Mon, 30 Nov 2026 05:05:15 +0000</pubDate>
-   <sparkle:version>33</sparkle:version><sparkle:shortVersionString>1.1.2</sparkle:shortVersionString><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-   <description sparkle:descriptionFormat="plain-text">短按和按住可以分别选择直接输入或先审阅。首次使用可在练习对话里试一遍。
-浮窗标明输入去向，可用中文输入法改稿，也可点 × 放弃本段。
-辅助功能已打开却不生效时，可以只清除如流的旧授权。此版起支持后续增量更新。</description>
-   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.2/Shengru.dmg" type="application/octet-stream" length="157412298" sparkle:edSignature="45VxgS+ynANPnVyaFsnF3A+gchs8tVR56jQoRAsBnJpvmYx2OK1v6W6y6Rp8K/va1iOuDl6vcYAeJJObgGa8AQ=="></enclosure>
-
+  <item><title>如流 1.1.4</title><pubDate>Mon, 30 Nov 2026 17:57:41 +0000</pubDate>
+   <sparkle:version>35</sparkle:version><sparkle:shortVersionString>1.1.4</sparkle:shortVersionString><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+   <description sparkle:descriptionFormat="plain-text">开启权限后，可按系统提示退出并重新打开，接着完成设置。
+从“应用程序”打开的如流可以原位更新。
+浮窗一行显示听写状态、目标应用和结束方式。输入框稍晚就绪也能接上；若未能写入，可重选原窗口的输入框，无需重录。
+修正了短按结束时误用按住听写设置的问题。</description>
+   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.4/Shengru.dmg" type="application/octet-stream" length="157463797" sparkle:edSignature="aYxkYWffkMhRWKO3PevOoms6G245lIKda3VTHzoUodusrZQ5gU1Xf1wK+DSXww7C+IYcpeUbaY+CKz41TdZLBQ=="></enclosure>
+   <sparkle:deltas><enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.4/PhraseFlow-33-35.delta" type="application/octet-stream" length="883906" sparkle:deltaFrom="33" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:edSignature="Y7a4H2eUKPvMslKW+C4+RUPSOGwq6dJGyw1CCF2zVJh6t3xQtnMeSY8l4snD7z6XA279P2rrQVhLaCY3kJWmBg=="></enclosure><enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.4/PhraseFlow-34-35.delta" type="application/octet-stream" length="669230" sparkle:deltaFrom="34" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:edSignature="cEgo+VMBv0hlA2Y+uHPkb0aS5dNyRpIcEaA7/tQOWo66/sIshap/aj0FkiQl52AL9yqUW5ecc3oy0WNFfCDgBQ=="></enclosure></sparkle:deltas>
   </item>
  </channel>
 </rss><!-- sparkle-signatures:
-edSignature: CQAmL5IRj6QuMAG2OHRZKOWRzCaWksi7JlVhafT0pV0qOCljdm/OLrSXnoRGILb1I2TAqVVg7TtF2PFTPrazAQ==
-length: 1433
+edSignature: e+EJlI8nRsdEmHdBN6JeLtIhwQyIgJ4IJQ0m927702f9v42n6T0ndj4KBUwKuLt+x7hUxRRSuVuMDDRviof6Aw==
+length: 2222
 -->

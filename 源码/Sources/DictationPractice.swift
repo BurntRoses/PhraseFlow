@@ -41,6 +41,11 @@ struct GesturePreferences:View {
   @ObservationIgnored private var options=Options()
   @ObservationIgnored private var downAt:TimeInterval?
   @ObservationIgnored private var ticket=UUID()
+  var gestureHint:String {
+    if stage == .review {return "短按确认"}
+    let continuous=stage == .continuous
+    return (continuous ? "再按" : "松开") + (options.needsReview(continuous:continuous) ? "审阅" : "结束")
+  }
   func reset() { ticket=UUID();downAt=nil;stage = .ready;draft="";field="" }
   func chord() { downAt=nil;if stage == .held {reset()} }
   func down(at time:TimeInterval, options next:Options) {

@@ -13,7 +13,7 @@ open_installed(){
   fi
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$bundle" || :
   printf '正在打开：%s\n' "$bundle"
-  /usr/bin/open "$bundle" --args --phraseflow-installed "$bundle" || fail "如流已安装，但未能启动。请在访达中打开：$bundle"
+  /usr/bin/open "$bundle" || fail "如流已安装，但未能启动。请在访达中打开：$bundle"
 }
 for d in /Applications "$HOME/Applications"; do
   for bundle in "$d"/*.app; do

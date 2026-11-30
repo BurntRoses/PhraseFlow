@@ -22,15 +22,16 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.1.2</string>
+	<string>1.1.4</string>
 	<key>CFBundleVersion</key>
-	<string>33</string>
+	<string>35</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>PhraseFlowReleaseNotes</key>
-	<string>短按和按住可以分别选择直接输入或先审阅。首次使用可在练习对话里试一遍。
-浮窗标明输入去向，可用中文输入法改稿，也可点 × 放弃本段。
-辅助功能已打开却不生效时，可以只清除如流的旧授权。此版起支持后续增量更新。</string>
+	<string>开启权限后，可按系统提示退出并重新打开，接着完成设置。
+从“应用程序”打开的如流可以原位更新。
+浮窗一行显示听写状态、目标应用和结束方式。输入框稍晚就绪也能接上；若未能写入，可重选原窗口的输入框，无需重录。
+修正了短按结束时误用按住听写设置的问题。</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>

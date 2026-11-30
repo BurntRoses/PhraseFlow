@@ -6,7 +6,6 @@ enum Installation {
   static let id = "cn.shengru.dictation"
   static let fm = FileManager.default
   static var directories:[URL] { [URL(fileURLWithPath:"/Applications",isDirectory:true),fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications",isDirectory:true)] }
-  static func installed(_ url:URL)->Bool { directories.contains(url.standardizedFileURL.deletingLastPathComponent()) }
   // The directory survives ordinary launches and moves but is replaced by a reinstall.
   // This identifies installed files only; it neither stores nor implies system consent.
   static func instanceKey(at url:URL) -> String? {
@@ -16,24 +15,75 @@ enum Installation {
   }
   static func register(_ url:URL) { LSRegisterURL(url as CFURL,true) }
   @MainActor static private(set) var installedURL:URL?
+  @MainActor private static var launchInstance:String?
   @MainActor static private(set) var handingOff=false
-  private static let installArgument="--phraseflow-installed"
   private static func sameLocation(_ a:URL, _ b:URL)->Bool {
     a.standardizedFileURL.resolvingSymlinksInPath().path == b.standardizedFileURL.resolvingSymlinksInPath().path
   }
 
-  // macOS can run an approved first launch from a temporary, read-only location.
-  // Identify the installation by its Launch Services URL or our explicit handoff to the same build.
-  // This hint only suppresses a second install prompt; it never authorizes a write or bypasses system approval.
-  static func launchedFrom(_ target:URL, executableBundle:URL, registeredURL:URL?, arguments:[String])->Bool {
-    if sameLocation(target,executableBundle) || registeredURL.map({ sameLocation(target,$0) }) == true { return true }
-    guard let i=arguments.firstIndex(of:installArgument), arguments.indices.contains(i+1),
-          sameLocation(target,URL(fileURLWithPath:arguments[i+1],isDirectory:true)),
-          let a=Bundle(url:executableBundle)?.executableURL, let b=Bundle(url:target)?.executableURL else { return false }
-    return fm.contentsEqual(atPath:a.path,andPath:b.path)
+  // A translocated launch is a read-only filesystem view. Ask the kernel what it
+  // mounted; a similarly named file, a bundle ID, or a launch argument is not proof.
+  static func installedHost(for running:URL, in locations:[URL] = directories, identifier:String = id) -> URL? {
+    let run=running.standardizedFileURL.resolvingSymlinksInPath()
+    func eligible(_ u:URL)->Bool {
+      u.pathExtension == "app" && locations.contains { sameLocation($0,u.deletingLastPathComponent()) }
+        && (try? u.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink)==false
+        && Bundle(url:u)?.bundleIdentifier==identifier
+    }
+    if eligible(run) {return run}
+    var fs=statfs()
+    guard statfs(run.path,&fs)==0, fs.f_flags & UInt32(MNT_RDONLY) != 0,
+          withUnsafeBytes(of:&fs.f_fstypename,{String(decoding:$0.prefix(while:{$0 != 0}),as:UTF8.self)})=="nullfs",
+          run.pathComponents.contains("AppTranslocation") else {return nil}
+    let path=withUnsafeBytes(of:&fs.f_mntfromname){String(decoding:$0.prefix(while:{$0 != 0}),as:UTF8.self)}
+    guard path.hasPrefix("/") else {return nil}
+    let original=URL(fileURLWithPath:path,isDirectory:true).standardizedFileURL
+    guard eligible(original), let key=instanceKey(at:run), instanceKey(at:original)==key,
+          let a=Bundle(url:run)?.executableURL, let b=Bundle(url:original)?.executableURL,
+          let executableKey=instanceKey(at:a),instanceKey(at:b)==executableKey else {return nil}
+    return original
+  }
+
+  @MainActor static func updateBundle() -> Bundle? {
+    guard let chosen=installedURL, let current=installedHost(for:Bundle.main.bundleURL),sameLocation(chosen,current),
+          let launchInstance, instanceKey(at:current)==launchInstance,
+          (try? current.resourceValues(forKeys:[.volumeIsReadOnlyKey]).volumeIsReadOnly)==false else {return nil}
+    return Bundle(url:current)
+  }
+
+  // Called only for the app's own confirmed quit. System Settings performs its own
+  // relaunch; never race it with another helper or reopen by bundle identifier.
+  @MainActor static func reopenAfterExit() throws {
+    guard let target=updateBundle()?.bundleURL else {
+      throw VoiceFault.message("安装位置已改变，请从“应用程序”重新打开如流。")
+    }
+    let task=Process(); task.executableURL=URL(fileURLWithPath:"/bin/sh")
+    // Wait for this PID to actually exit (not a guessed launch delay). Arguments are
+    // passed separately; no path is interpreted as shell code. Do not force a new instance.
+    task.arguments=["-c", """
+      n=0
+      while kill -0 "$1" 2>/dev/null; do
+        [ "$n" -lt 200 ] || exit 1
+        /bin/sleep 0.1; n=$((n+1))
+      done
+      exec /usr/bin/open "$2"
+      """, "reopen", String(getpid()), target.path]
+    task.standardInput=FileHandle.nullDevice; task.standardOutput=FileHandle.nullDevice; task.standardError=FileHandle.nullDevice
+    try task.run()
   }
 
   @MainActor static func prepare(_ source:URL, in locations:[URL] = directories, identifier:String = id)->Bool {
+    if let actual=installedHost(for:source,in:locations,identifier:identifier) {
+      installedURL=actual;launchInstance=instanceKey(at:actual);register(actual)
+      // Gatekeeper may launch an app through AppTranslocation even after the bundle
+      // has been copied into Applications. Never let that read-only process own the
+      // updater or the Accessibility identity: hand off to the exact bundle on disk.
+      if !sameLocation(source,actual) {
+        openInstalled(actual)
+        return false
+      }
+      return true
+    }
     let originals=locations.flatMap { dir in
       ((try? fm.contentsOfDirectory(at:dir,includingPropertiesForKeys:nil,options:.skipsHiddenFiles)) ?? [])
         .filter { $0.pathExtension == "app" && (try? $0.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink) != true && Bundle(url:$0)?.bundleIdentifier == identifier }
@@ -43,11 +93,15 @@ enum Installation {
           return a.lastPathComponent < b.lastPathComponent
         }
     }
-    if let first=originals.first, launchedFrom(first,executableBundle:source,registeredURL:NSRunningApplication.current.bundleURL,arguments:CommandLine.arguments) {
-      installedURL=first; register(first); return true
-    }
     let a=NSAlert()
     if let existing=originals.first {
+      let build:(URL)->Int? = { url in (Bundle(url:url)?.object(forInfoDictionaryKey:"CFBundleVersion") as? String).flatMap(Int.init) }
+      if let incoming=build(source), let old=build(existing), incoming>old {
+        // Finder owns replacement of an existing install. Do not overwrite a running app or its unsaved draft.
+        a.messageText="替换已安装的如流";a.informativeText="退出旧版，将镜像中的如流拖到旧版所在文件夹，选择“替换”。听写记录和设置会保留。"
+        a.addButton(withTitle:"显示安装位置");a.addButton(withTitle:"取消");NSApp.activate()
+        if a.runModal() == .alertFirstButtonReturn {NSWorkspace.shared.activateFileViewerSelecting([existing])};return false
+      }
       a.messageText="如流已安装";a.addButton(withTitle:"打开如流");a.addButton(withTitle:"取消")
       NSApp.activate();if a.runModal() == .alertFirstButtonReturn { openInstalled(existing) };return false
     }
@@ -67,7 +121,10 @@ enum Installation {
     register(target)
     // Reopen this exact installation if running, never substitute the installer on the disk image.
     let config=NSWorkspace.OpenConfiguration();config.activates=true;config.allowsRunningApplicationSubstitution=false
-    config.arguments=[installArgument,target.path]
+    let alreadyRunning=NSRunningApplication.runningApplications(withBundleIdentifier:id).contains { app in
+      app.processIdentifier != getpid() && app.bundleURL.flatMap {installedHost(for:$0)}.map {sameLocation($0,target)}==true
+    }
+    config.createsNewApplicationInstance = !alreadyRunning
     handingOff=true
     // Keep the installer in the foreground until the installed copy can take over its window focus.
     if let id=Bundle(url:target)?.bundleIdentifier { NSApp.yieldActivation(toApplicationWithBundleIdentifier:id) }

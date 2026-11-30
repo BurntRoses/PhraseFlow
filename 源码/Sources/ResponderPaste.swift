@@ -22,7 +22,18 @@ final class ResponderPaste {
   let privateComposer:Bool
   var hasIdentifiedCaret:Bool {!initial.privateSurface && initial.caret?.length == 0}
   var window: AXUIElement { initial.window }
-  func began(in window:AXUIElement, at focus:AXUIElement)->Bool { CFEqual(initial.window,window) && CFEqual(initial.focus,focus) }
+  var sameChosenCaret:Bool {
+    guard !used, !moved, hasIdentifiedCaret, case let .ready(now)=Self.snapshot(app,owner,privateComposer:privateComposer) else {return false}
+    return initial.matches(now)
+  }
+  func belongs(to window:AXUIElement, openingFocus:AXUIElement?) -> Bool {
+    guard CFEqual(initial.window,window) else {return false}
+    guard let openingFocus else {return hasIdentifiedCaret}
+    if CFEqual(initial.focus,openingFocus) {return true}
+    // A window can publish its actual editor one notification after it publishes focus.
+    // Never substitute a sibling or turn an unknown control into an opaque paste target.
+    return hasIdentifiedCaret && Self.isWithin(initial.focus,ancestor:openingFocus)
+  }
   private init(_ pid: pid_t, _ application: AXUIElement, _ anchor: Anchor, privateComposer:Bool) {
     self.privateComposer=privateComposer
     owner = pid; app = application; initial = anchor
@@ -60,6 +71,13 @@ final class ResponderPaste {
       current = next
     }
     return current
+  }
+  static func isWithin(_ element:AXUIElement,ancestor:AXUIElement)->Bool {
+    var node:AXUIElement?=element
+    for _ in 0..<64 {
+      guard let current=node else {return false};if CFEqual(current,ancestor) {return true}
+      node=Self.element(current,kAXParentAttribute)
+    };return false
   }
   // Unsupported optional attributes are normal; a timed-out protection check is not.
   private static func usable(_ value: AnyObject) -> Bool {

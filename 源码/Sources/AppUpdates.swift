@@ -60,8 +60,12 @@ import Sparkle
   func check(quiet:Bool = false) {
     guard stage == .idle || stage == .current || { if case .message = stage { return true }; return false }() else { return }
     self.quiet=quiet
+    guard let installed=Installation.updateBundle() else {
+      stage = quiet ? .idle : .message("请从访达的“应用程序”打开如流，再检查更新。");return
+    }
     if engine == nil {
-      let e=SPUUpdater(hostBundle:.main,applicationBundle:.main,userDriver:self,delegate:self)
+      // The physical installation is both the delta base and the relaunch destination.
+      let e=SPUUpdater(hostBundle:installed,applicationBundle:installed,userDriver:self,delegate:self)
       do { try e.start() } catch { stage = quiet ? .idle : .message(error.localizedDescription); return }; engine=e
     }
     guard let engine, engine.canCheckForUpdates else { return }
@@ -69,6 +73,9 @@ import Sparkle
   }
   func install() {
     guard stage == .found, canRestart, let f=decision else { return }
+    guard Installation.updateBundle() != nil else {
+      clear(); stage = .message("安装位置已变化。请从“应用程序”重新打开如流。"); f(.dismiss);return
+    }
     quiet=false; decision=nil; expected=offer?.bytes ?? 0; received=0; downloaded=0; fraction=expected > 0 ? 0:nil
     if offerStage == .installing { markRestarting() }
     else { stage = offerStage == .downloaded ? .preparing : .fetching }

@@ -58,9 +58,8 @@ enum Access: String, CaseIterable {
   }
   // Only remove this installed app's Accessibility decision, never another service or app.
   // A successful reset is not a grant. The current GUI process must request consent itself.
-  static func clearOldAccessibility(for installed:URL?, completion:@escaping (Bool)->Void) {
-    guard let installed, installed.resolvingSymlinksInPath().standardizedFileURL == Bundle.main.bundleURL.resolvingSymlinksInPath().standardizedFileURL,
-          Bundle.main.bundleIdentifier == Installation.id else {completion(false);return}
+  @MainActor static func clearOldAccessibility(completion:@escaping (Bool)->Void) {
+    guard Installation.updateBundle() != nil else {completion(false);return}
     DispatchQueue.global(qos:.userInitiated).async {
       let task=Process();task.executableURL=URL(fileURLWithPath:"/usr/bin/tccutil")
       task.arguments=["reset", Access.insertText.rawValue, Installation.id]
@@ -80,6 +79,30 @@ enum Access: String, CaseIterable {
     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?" + pane) {
       NSWorkspace.shared.open(url)
     }
+  }
+}
+
+enum PermissionPage: String { case guide, settings }
+
+// This is a one-use navigation bookmark, not a cached permission decision. Write it
+// before invoking macOS: System Settings can quit the app before a callback arrives.
+struct PermissionVisit: Equatable {
+  let page: PermissionPage
+  var requested: Set<Access>
+  private static let key = "permissions.returnPage"
+
+  func save(in defaults: UserDefaults = .standard, now: Date = Date()) {
+    defaults.set(["page": page.rawValue, "requests": requested.map(\.rawValue), "date": now], forKey: Self.key)
+    defaults.synchronize() // the next reader may already be a new process
+  }
+  static func clear(in defaults: UserDefaults = .standard) { defaults.removeObject(forKey: key) }
+  static func take(from defaults: UserDefaults = .standard, now: Date = Date()) -> Self? {
+    defer { clear(in: defaults) }
+    guard let item = defaults.dictionary(forKey: key), let time = item["date"] as? Date,
+          (0...1800).contains(now.timeIntervalSince(time)), let raw = item["page"] as? String,
+          let page = PermissionPage(rawValue: raw), let names = item["requests"] as? [String] else { return nil }
+    let requests = Set(names.compactMap(Access.init(rawValue:)))
+    return requests.isEmpty ? nil : Self(page: page, requested: requests)
   }
 }
 // Listen only. A passive tap handles other apps without swallowing their keystrokes.
@@ -231,6 +254,7 @@ struct InsertOutcome {
   var symbol: String
   var confirmed = false
   var mayHaveReachedEditor = false
+  var canChooseField = false
   var passage: InputTarget.Passage? = nil
   // A paste shortcut being posted is not an acknowledgement from the editor. Retry only
   // the read, never the write: delayed editors must not receive the transcript twice.
@@ -247,12 +271,12 @@ struct InsertOutcome {
   }
   static let permission = Self(title: "需允许辅助功能", keep: true, symbol: "hand.raised")
   static let available = Self(title: "可复制", keep: true, symbol: "doc.on.doc")
-  static let unavailable = Self(title: "未找到输入位置", keep: true, symbol: "text.cursor")
+  static let unavailable = Self(title: "未找到输入框", keep: true, symbol: "text.cursor", canChooseField:true)
   static let clipboardBusy = Self(title: "剪贴板暂不可用", keep: true, symbol: "clipboard")
   // A posted key equivalent is not evidence that a recipient inserted the text.
   static let handedOff = Self(title: "已交给原应用", keep: false, symbol: "text.cursor", mayHaveReachedEditor: true)
   static let unconfirmed = Self(title: "请核对原输入框", keep: true, symbol: "text.magnifyingglass", mayHaveReachedEditor: true)
-  static let moved = Self(title: "未能确认原输入框", keep: true, symbol: "cursorarrow")
+  static let moved = Self(title: "输入位置已变化", keep: true, symbol: "cursorarrow", canChooseField:true)
   static let secure = Self(title: "受保护的输入框", keep: true, symbol: "lock")
   static let inserted = Self(title: "已输入", keep: false, symbol: "checkmark", confirmed: true, mayHaveReachedEditor: true)
 }
@@ -393,12 +417,16 @@ struct InputTarget: ReviewRecipient {
     return selectionMarker != nil || fieldOnly
   }
   var protected: Bool { field == .secure }
+  private var uninterruptedWebField:Bool {
+    inWebEditor && document == nil && canInsertLive && range?.length == 0 && activity?.intact == true
+      && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+  }
   var acceptsReviewedInput: Bool {
-    editable || ((responder != nil || fieldOnly) && responderIntact && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid)
+    editable || uninterruptedWebField || ((responder != nil || fieldOnly) && responderIntact && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid)
   }
   var retainedOutcome: InsertOutcome { field == .composer && activity != nil && !acceptsReviewedInput ? .moved : .unavailable }
   private var responder: ResponderPaste?
-  var inputLabel:String? { acceptsLiveDictation && !protected ? appName : nil }
+  var inputLabel:String? { (acceptsLiveDictation || waitingForEditor && canChooseField) && !protected ? appName : nil }
   var acceptsLiveDictation: Bool { canInsertLive || (responder != nil && activity != nil) }
   var recordingNotice: String? {
     switch field {
@@ -470,28 +498,40 @@ struct InputTarget: ReviewRecipient {
   private var openingResponderFocus:AXUIElement?
   private var openingWindowID:CGWindowID?, boundAt=ProcessInfo.processInfo.systemUptime
   var waitingForEditor: Bool { unresolved }
+  var canChooseField:Bool { !protected && (window != nil || openingWindowID != nil) }
+  // Only an explicit retry can choose another field. Require the original app and window,
+  // a positively identified editor and no selected text. Never rebind an opaque chat canvas.
+  func chosenField(startKey:TimeInterval?) -> Self? {
+    guard canChooseField, !IsSecureEventInputEnabled(), let now=Self.capture(expected:pid,prepare:true,trackLive:true,startKey:startKey),
+          !now.protected, let w=now.window, NSWorkspace.shared.frontmostApplication?.processIdentifier==pid,
+          now.responder?.hasIdentifiedCaret == true || (now.canInsertLive && now.range?.length==0) else {return nil}
+    if let window {return CFEqual(window,w) ? now : nil}
+    guard let openingWindowID, Self.foregroundWindowID(pid,matching:w)==openingWindowID else {return nil};return now
+  }
+  var chosenFieldStillFocused:Bool {
+    guard Access.insertText.granted, !IsSecureEventInputEnabled(), activity?.sameApplication==true,
+          NSWorkspace.shared.frontmostApplication?.processIdentifier==pid else {return false}
+    if let responder {return responder.sameChosenCaret}
+    guard range?.length==0, let now=Self.capture(expected:pid) else {return false}
+    return sameCursor(as:now,live:true)
+  }
   func resolveEditor()->Self? {
-    guard unresolved, ProcessInfo.processInfo.systemUptime-boundAt<2.5, activity?.intact == true,
+    guard unresolved, ProcessInfo.processInfo.systemUptime-boundAt<3.5, activity?.intact == true,
           NSWorkspace.shared.frontmostApplication?.processIdentifier==pid, Access.insertText.granted else {return nil}
     var now=Self.focused(in:pid)
     if now.protected {return now}
-    guard let w=now.window,activity?.intact==true else {return nil}
+    guard let w=now.window,activity?.intact==true,NSWorkspace.shared.frontmostApplication?.processIdentifier==pid else {return nil}
     if let window {guard CFEqual(w,window) else {return nil}}
-    else {guard let id=openingWindowID, Self.foregroundWindowID(pid,matching:w)==id,now.range?.length==0 else {return nil}}
-    if let focus=openingResponderFocus, let window {
-      guard let binding=now.responder, binding.began(in:window,at:focus) else {return nil}
+    else {guard let id=openingWindowID, Self.foregroundWindowID(pid,matching:w)==id else {return nil}}
+    if let binding=now.responder {
+      guard binding.belongs(to:w,openingFocus:openingResponderFocus ?? element ?? focusContainer) else {return nil}
       now.activity=activity;binding.observe();return now
     }
     now.activity=activity
-    guard now.canInsertLive, let editor=now.element,now.range?.length ?? 0 == 0 else {return nil}
+    guard openingResponderFocus==nil, now.canInsertLive, let editor=now.element,now.range?.length ?? 0 == 0 else {return nil}
     if let first=element {guard CFEqual(first,editor),sameEditor(as:now) else{return nil}}
     if let container=focusContainer, !CFEqual(container,w) {
-      var node:AXUIElement?=editor
-      for _ in 0..<64 {
-        guard let n=node else {return nil}; if CFEqual(n,container) {return now}
-        node=Self.elementAttr(n,kAXParentAttribute)
-      }
-      return nil
+      guard ResponderPaste.isWithin(editor,ancestor:container) else {return nil}
     }
     return now
   }
@@ -592,7 +632,7 @@ struct InputTarget: ReviewRecipient {
       // During a full-screen/Chromium transition AX may not have a window yet. Keep only
       // the foreground window's identity, briefly; never relocate a draft at delivery.
       if prepare, target.field == .unknown, target.window == nil, Access.insertText.granted,
-         InputRouting.route(app.bundleIdentifier) == .editor, !IsSecureEventInputEnabled(),
+         !IsSecureEventInputEnabled(), NSWorkspace.shared.frontmostApplication?.processIdentifier==app.processIdentifier,
          let id=foregroundWindowID(app.processIdentifier) {target.unresolved=true;target.openingWindowID=id}
       target.activity=guardAtPress;target.responder?.observe()
     };return target
@@ -650,15 +690,20 @@ struct InputTarget: ReviewRecipient {
       return [kAXWindowRole,kAXApplicationRole,"AXWebArea",kAXGroupRole,kAXScrollAreaRole].contains(role)
     }
     func focusedElement()->AXUIElement? {
-      let appFocus=elementAttr(ax,kAXFocusedUIElementAttribute)
-      if let appFocus,!generic(appFocus) {return appFocus}
-      // Some apps report a container here but name its actual field on the window or
-      // system focus channel. Never guess a descendant from a list of text fields.
-      let windowFocus=focusedWindow.flatMap{elementAttr($0,kAXFocusedUIElementAttribute)}
-      if let windowFocus,!generic(windowFocus) {return windowFocus}
-      return systemFocus() ?? appFocus ?? windowFocus
+      // Rank the resolved focus paths, not their first node: a window may point to a
+      // web group which in turn points at the editor while system focus is just the app.
+      var fallback:AXUIElement?
+      let channels:[()->AXUIElement?]=[{elementAttr(ax,kAXFocusedUIElementAttribute)},
+        {focusedWindow.flatMap{elementAttr($0,kAXFocusedUIElementAttribute)}},systemFocus]
+      for channel in channels {
+        guard let root=channel() else {continue};let item=ResponderPaste.focusedDescendant(root)
+        var owner:pid_t=0;guard AXUIElementGetPid(item,&owner) == .success, owner==pid else {continue}
+        if !generic(item) {return item}
+        let role=attr(item,kAXRoleAttribute) as? String
+        if fallback==nil || (role != kAXWindowRole && role != kAXApplicationRole) {fallback=item}
+      };return fallback
     }
-    let el=granted ? focusedElement().map(ResponderPaste.focusedDescendant) : nil
+    let el=granted ? focusedElement() : nil
     // Secure Event Input applies to the entire login session, not the focused field.
     // Inspect only metadata along the focus path before reading a caret, selection or text.
     // AppKit's canonical flag and the alternate spelling used by some editors are distinct.
@@ -687,10 +732,11 @@ struct InputTarget: ReviewRecipient {
       if role == kAXApplicationRole {complete=true;break}
       if role == "AXWebArea", webRoot == nil { webRoot = e }
       let textRole = [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole, "AXSearchField"].contains(role)
-      if !nonText, editor == nil, depth == 0 || textRole {
+      let editableContainer = [kAXGroupRole,"AXWebArea","AXLayoutArea"].contains(role)
+      if !nonText, editor == nil, depth == 0 || textRole || editableContainer {
         let editableFlag=(attr(e,"AXEditable") as? Bool) ?? (attr(e,kAXIsEditableAttribute) as? Bool)
         if (attr(e,kAXEnabledAttribute) as? Bool)==false || (attr(e,"AXReadOnly") as? Bool)==true || (textRole && editableFlag==false) {nonText=true}
-        else if editableFlag==true || canSet(e,kAXSelectedTextAttribute) || textRole {
+        else if editableFlag==true || (depth==0 && canSet(e,kAXSelectedTextAttribute)) || textRole {
           editor=e; textEntry=textRole || editableFlag==true
         }
       }
@@ -699,13 +745,14 @@ struct InputTarget: ReviewRecipient {
     let field: Field
     if secure { field = .secure }
     else if complete, nonText { field = .nonText }
+    else if complete, let ownerWindow, let focusedWindow, !CFEqual(ownerWindow,focusedWindow) {field = .nonText}
     else if complete, editor != nil { field = .editor }
     else { field = .unknown }
     let input = field == .editor ? editor : nil
     let win = granted ? (ownerWindow ?? (input ?? el).flatMap { elementAttr($0,kAXWindowAttribute) } ?? focusedWindow) : nil
     let position=input.map(selection), r=position?.range
     var target = Self(pid: pid, element: input, window: win, range: r, field: field)
-    if field == .unknown, granted, win != nil, generic(el), !IsSecureEventInputEnabled() {
+    if field == .unknown, granted, win != nil, (generic(el) || !complete), !IsSecureEventInputEnabled() {
       target.unresolved=true; target.focusContainer=el
     }
     if let el = input {
@@ -790,6 +837,10 @@ struct InputTarget: ReviewRecipient {
     // A nonactivating panel can confirm a draft in the still-focused chat, but cannot
     // reacquire or choose a chat after the user has clicked or typed elsewhere.
     if responder != nil || fieldOnly {insertLive(text,complete:complete);return}
+    if inWebEditor, document == nil {
+      guard uninterruptedWebField else {complete(.moved);return}
+      settleField {complete(uninterruptedWebField ? write(text,live:true) : .moved)};return
+    }
     guard Access.insertText.granted else {complete(.permission);return};guard editable else { complete(retainedOutcome); return }
     let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
     if front == pid { settleField {complete(write(text,live:false))};return }

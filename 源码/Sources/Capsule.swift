@@ -219,7 +219,7 @@ struct CapsuleView: View {
       else if !preview, let replay=desk.capsuleReplay {
         CapsuleReplayView(desk:desk,review:replay)
       } else {
-      HStack(spacing: 8) {
+      HStack(spacing: p.width < 410 ? 4 : 7) {
         if active {
           if p.waveform && p.animate && !reduceMotion {
             Group {
@@ -236,9 +236,8 @@ struct CapsuleView: View {
             desk.phase == .notice ? Color.orange : Color.inkMint
           ).frame(width: 24, height: 18)
         }
-        Text(headline).font(.system(size: 12, weight: .semibold)).lineLimit(2).fixedSize(
-          horizontal: false, vertical: true
-        ).layoutPriority(2)
+        CapsuleHeading(title:headline,target:preview ? "示例输入框" : desk.deliveryHint,notice:desk.phase == .notice)
+        if let hint=preview ? "再按结束" : desk.gestureHint { GestureHint(text:hint) }
         if !sample {
           Spacer(minLength: 0).frame(height: CapsuleMetrics.header).overlay { HandleArea() }.help(
             "拖动悬浮窗")
@@ -259,7 +258,8 @@ struct CapsuleView: View {
           PanelEditActions(d:desk)
         } else if desk.phase == .result {
           let followUp=desk.holdingSuggestions
-          if p.width < 410 || followUp || desk.awaitingReview {
+          if !desk.choosingField {
+          if p.width < 410 || followUp || desk.awaitingReview || desk.offersFieldChoice {
             capsuleButton("waveform.badge.magnifyingglass", "增强识别") {desk.rehear(inCapsule:true)}
           } else {
             Button { desk.rehear(inCapsule:true) } label: {
@@ -267,12 +267,14 @@ struct CapsuleView: View {
                 .frame(height: CapsuleMetrics.header).background(Color.inkMint.opacity(0.12), in: Capsule())
             }.buttonStyle(.plain).foregroundStyle(Color.inkMint).keyCue().help("在这里重听并校正用词")
           }
-          if desk.awaitingReview { CapsuleAction(desk.canSendReviewed ? "确认并输入" : "确认定稿",primary:true,action:desk.confirmReview).help(desk.reviewKeyHint) }
+          if desk.offersFieldChoice { FieldChoice(d:desk) }
+          else if desk.awaitingReview { ReviewAction(d:desk) }
           if followUp {
             capsuleButton(desk.copied ? "checkmark" : "doc.on.doc",desk.copyLabel){desk.copyCurrent()}
-            capsuleButton("pencil", "修改正文"){desk.editPanelResult()}
+            if !desk.awaitingReview && p.width >= 410 {capsuleButton("pencil", "修改正文"){desk.editPanelResult()}}
           } else {
             copyButton
+          }
           }
         }
         if !preview && desk.phase == .result { CapsuleClose(d:desk) }
@@ -280,7 +282,6 @@ struct CapsuleView: View {
           capsuleButton("xmark", "收起") { desk.dismiss() }
         }
       }.frame(minHeight: CapsuleMetrics.header)
-      if !preview { DeliveryLine(target:desk.deliveryHint,action:desk.gestureHint) }
       if !preview, desk.phase == .result, let id=desk.lastID {
         PanelWords(d:desk,id:id,original:desk.showEdits ? desk.raw : nil)
         CapsuleSuggestions(d:desk).id(id)
@@ -314,13 +315,16 @@ struct CapsuleView: View {
       .accessibilityElement(children: .contain)
       .onHover { inside in if !sample { desk.hoverResult(inside) } }
   }
-  private var copyButton: some View {
-    Button { desk.copyCurrent() } label: {
+  @ViewBuilder private var copyButton: some View {
+    if p.width < 410 || desk.awaitingReview || desk.offersFieldChoice {
+      capsuleButton(desk.copied ? "checkmark" : "doc.on.doc",desk.copyLabel){desk.copyCurrent()}.disabled(desk.copyText.isEmpty || desk.confirming)
+    } else { Button { desk.copyCurrent() } label: {
       Label(desk.copied ? "已复制" : "复制", systemImage:desk.copied ? "checkmark" : "doc.on.doc")
         .font(.system(size:11,weight:.medium)).fixedSize().padding(.horizontal,8).frame(height:CapsuleMetrics.header)
         .background(Color.inkMint.opacity(0.10), in:Capsule())
     }.buttonStyle(.plain).foregroundStyle(Color.inkMint).keyCue().disabled(desk.copyText.isEmpty || desk.confirming)
       .accessibilityLabel(desk.copyLabel).help(desk.copyLabel)
+    }
   }
   func capsuleButton(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View
   {
@@ -328,13 +332,34 @@ struct CapsuleView: View {
       .background(.primary.opacity(0.065), in: Circle())
   }
 }
-private struct DeliveryLine:View {
-  let target:String?, action:String?
+private struct CapsuleHeading:View {
+  let title:String, target:String?
+  var notice=false
   var body:some View {
-    if target != nil || action != nil {HStack(spacing:8) {
-      if let target {Label(target,systemImage:"arrow.right").lineLimit(1).truncationMode(.tail).accessibilityLabel("输入到"+target).help("输入到"+target)}
-      Spacer(minLength:2);if let action {Text(action).fixedSize()}
-    }.font(.system(size:11)).foregroundStyle(.secondary).frame(height:CapsuleMetrics.routeHeight)}
+    HStack(spacing:4) {
+      Text(title).font(.system(size:12,weight:.semibold)).lineLimit(notice ? 2 : 1).layoutPriority(1).help(title)
+      if let target {
+        Image(systemName:"arrow.right").font(.system(size:10,weight:.medium)).foregroundStyle(.secondary).accessibilityHidden(true)
+        Text(target).font(.system(size:11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+          .accessibilityLabel("输入到"+target).help("输入到"+target)
+      }
+    }.layoutPriority(1)
+  }
+}
+private struct GestureHint:View {
+  let text:String
+  var body:some View {Text(text).font(.system(size:10)).foregroundStyle(.secondary).lineLimit(1).fixedSize()}
+}
+private struct FieldChoice:View {
+  @ObservedObject var d:Desk
+  var body:some View { CapsuleAction("重选输入框",primary:true,action:d.chooseField).help("点回原窗口中的输入框，再短按听写键输入这段文字") }
+}
+private struct ReviewAction:View {
+  @ObservedObject var d:Desk
+  var body:some View {
+    let insert=d.canSendReviewed, label=insert ? "确认并输入" : "确认定稿"
+    CapsuleAction(d.options.appearance.width < 410 ? (insert ? "输入" : "定稿") : label,primary:true,action:d.confirmReview)
+      .accessibilityLabel(label).help(d.reviewKeyHint)
   }
 }
 private struct CapsuleClose:View {
@@ -347,13 +372,13 @@ private struct PracticeInk:View {
   var body:some View {
     HStack(spacing:8) {
       WaveMark(power:0.55,active:lesson.stage != .review,color:accent).frame(width:22,height:16)
-      Text(lesson.stage == .review ? "待审阅" : "正在听写").font(.system(size:12,weight:.semibold));Spacer()
+      CapsuleHeading(title:lesson.stage == .review ? "待审阅" : lesson.stage == .continuous ? "持续听写" : "正在听写",target:"练习输入框")
+      GestureHint(text:lesson.gestureHint);Spacer(minLength:0)
       if lesson.stage == .review {
         CapsuleAction("确认并输入",primary:true){if !Desk.composing {lesson.confirm()}}
         IconAction(symbol:"xmark",title:"放弃本次练习",size:CapsuleMetrics.header){lesson.discard()}
       }
     }.frame(height:CapsuleMetrics.header)
-    DeliveryLine(target:"练习输入框",action:lesson.stage == .review ? "短按确认" : nil)
     if lesson.stage == .review {TextField("修改练习文字",text:Binding(get:{lesson.draft},set:{lesson.draft=$0})).textFieldStyle(.plain).onSubmit { if !Desk.composing {lesson.confirm()} }}
     else {Text(lesson.draft).lineLimit(1)}
   }
@@ -390,7 +415,7 @@ private struct PanelWords: View {
   var available=true
   var body: some View {
     PassageEditor(id:id,value:d.reviewText,label:"悬浮窗正文，可编辑",size:d.options.appearance.typeSize,
-      editable:available && !d.confirming && d.historyDraft == nil,editing:d.panelEditing,bottomAtEntry:original == nil,compare:original,
+      editable:available && !d.choosingField && !d.confirming && d.historyDraft == nil,editing:d.panelEditing,bottomAtEntry:original == nil,compare:original,
       begin:{d.editLast(open:false,inPanel:true);return d.panelEditing},change:{if d.panelEditing {d.draft=$0}},save:d.confirmReview,cancel:d.cancelEdit)
       .modifier(CapsuleLineInk(size:d.options.appearance.typeSize,enabled:!d.panelEditing && original == nil))
       .frame(maxWidth:.infinity,maxHeight:.infinity).help("点按文字修改")
@@ -442,19 +467,19 @@ private struct CapsuleReplayView: View {
     HStack(spacing:6) {
       Image(systemName:working ? "waveform.badge.magnifyingglass" : Self.isFailure(review) ? "exclamationmark.circle" : "checkmark.circle")
         .foregroundStyle(Self.isFailure(review) ? Color.orange : Color.inkMint).frame(width:20).accessibilityHidden(true)
-      Text(desk.panelEditing ? "修改复听结果" : heading).font(.system(size:12,weight:.semibold)).lineLimit(1).help(heading)
+      CapsuleHeading(title:desk.choosingField ? desk.status : desk.panelEditing ? "修改复听结果" : heading,target:desk.deliveryHint)
+      if let hint=desk.gestureHint {GestureHint(text:hint)}
       if working, let n=review.percent { Text("\(n)%").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
       Spacer(minLength:4).frame(height:CapsuleMetrics.header).overlay { HandleArea() }.help("拖动悬浮窗")
       if desk.panelEditing { PanelEditActions(d:desk) }
       else if working {
         CapsuleCancel(action:desk.closeCapsuleReplay).frame(width:46,height:CapsuleMetrics.header)
-      } else {
-        if desk.awaitingReview { action(desk.canSendReviewed ? "输入" : "定稿",desk.canSendReviewed ? "确认并输入" : "确认定稿",system:nil){desk.confirmReview()} }
+      } else if !desk.choosingField {
+        if desk.offersFieldChoice { FieldChoice(d:desk) } else if desk.awaitingReview {ReviewAction(d:desk)}
         IconAction(symbol:desk.copied ? "checkmark" : "doc.on.doc",title:desk.copyLabel,size:CapsuleMetrics.header){desk.copyCurrent()}
       }
       CapsuleClose(d:desk)
     }.frame(height:CapsuleMetrics.header)
-    DeliveryLine(target:desk.deliveryHint,action:desk.gestureHint)
     if working {
       ProgressView(value:Double(review.percent ?? 0),total:100).progressViewStyle(.linear).tint(.inkMint).frame(height:4)
     } else if !desk.panelEditing, let note=Self.detail(review) {
@@ -464,12 +489,7 @@ private struct CapsuleReplayView: View {
     CapsuleSuggestions(d:desk).id(review.recordID)
   }
   private static func isFailure(_ r:Rehearing)->Bool { if case .unavailable=r.stage{return true};return false }
-  private func action(_ title:String,_ label:String,system:String?,run:@escaping()->Void)->some View {
-    Button(action:run){ HStack(spacing:4){ if let system { Image(systemName:system) };Text(title) }
-      .font(.system(size:11,weight:.medium)).fixedSize().padding(.horizontal,8).frame(height:CapsuleMetrics.header)
-      .background(Color.inkMint.opacity(0.10),in:Capsule())
-    }.buttonStyle(.plain).foregroundStyle(Color.inkMint).keyCue().accessibilityLabel(label).help(label)
-  }
+
 }
 
 // Keep AppKit's mouse tracking alive while progress changes redraw the title. The first
@@ -492,7 +512,6 @@ private struct CapsuleCancel: NSViewRepresentable {
 // One set of insets drives both the fitted panel and its SwiftUI content.
 enum CapsuleMetrics {
   static let insetX: CGFloat = 16, insetY: CGFloat = 7, outer: CGFloat = 3
-  static let routeHeight:CGFloat = 15
   static let header: CGFloat = 26, gap: CGFloat = 4, leading: CGFloat = 3
   static let dragHeight: CGFloat = 13
   static let shell = dragHeight + insetY + 2 * outer + header
@@ -717,7 +736,6 @@ final class CapsuleController {
       ? CapsuleMetrics.shell
         + (desk.phase == .notice ? max(0, min(34, ceil(noticeHeight)) - CapsuleMetrics.header) : 0)
       : CapsuleMetrics.transcriptHeight(display,width:width,size:desk.options.appearance.typeSize)
-    if !preview && (desk.deliveryHint != nil || desk.gestureHint != nil) {height += CapsuleMetrics.routeHeight + CapsuleMetrics.gap}
     if let replay, !desk.panelEditing {
       if replay.stage == .working {height+=CapsuleMetrics.gap+4}
       else if let note=CapsuleReplayView.detail(replay) {
