@@ -31,9 +31,9 @@ add_baseline(){
   "$tools/sign_update" --account "$account" --verify "$feed"
   field(){ /usr/bin/xmllint --nonet --xpath "string(/rss/channel/item[1]/$1)" "$feed"; }
   src=$(field '*[local-name()="version"]'); srcshort=$(field '*[local-name()="shortVersionString"]'); oldurl=$(field 'enclosure/@url')
-  [[ $src =~ ^[1-9][0-9]*$ && $srcshort =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $oldurl == "https://github.com/BurntRoses/shengru/releases/download/v$srcshort/Shengru.dmg" ]] || exit 3
+  [[ $src =~ ^[1-9][0-9]*$ && $srcshort =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && ( $oldurl == "https://github.com/BurntRoses/shengru/releases/download/v$srcshort/PhraseFlow.dmg" || $oldurl == "https://github.com/BurntRoses/shengru/releases/download/v$srcshort/Shengru.dmg" ) ]] || exit 3
   (( src < v )) || { echo '新版构建编号须高于旧版。' >&2;exit 3; }
-  if [[ -z $baseline ]]; then baseline="$t/previous.dmg"; curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "$oldurl" -o "$baseline"; fi
+  if [[ -z $baseline ]]; then baseline="$t/previous.dmg"; curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "https://github.com/BurntRoses/PhraseFlow/releases/download/v$srcshort/PhraseFlow.dmg" -o "$baseline"; fi
   [[ $(stat -f%z "$baseline") == "$(field 'enclosure/@length')" ]] || exit 3
   "$tools/sign_update" --account "$account" --verify "$baseline" "$(field 'enclosure/@*[local-name()="edSignature"]')"
   hdiutil attach "$baseline" -readonly -nobrowse -mountpoint "$old" -quiet
@@ -59,17 +59,21 @@ add_baseline(){
 if [[ -f $feed ]]; then add_baseline "$feed" "${4:-}"
 elif (( $# >= 4 )); then echo '缺少上一版的签名清单。' >&2; exit 3; fi
 if (( $# >= 4 )); then shift 4; while (( $# )); do add_baseline "$1" "$2"; shift 2; done; fi
-# Use one immutable asset for all versions, including older clients that only accept Shengru.dmg.
+# Builds through 36 pin the former repository path; GitHub redirects it to PhraseFlow.
+# Builds before 21 also pin the former filename. Offer those clients the signed build 33 first.
 notes=$(readkey PhraseFlowReleaseNotes | sed 's/\&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')
 cat >"$t/appcast.xml" <<XML
 <?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
- <channel><title>如流 · PhraseFlow</title><link>https://github.com/BurntRoses/shengru</link><description>macOS</description>
+ <channel><title>如流 · PhraseFlow</title><link>https://github.com/BurntRoses/PhraseFlow</link><description>macOS</description>
   <item><title>如流 $short</title><pubDate>$date_rfc</pubDate>
-   <sparkle:version>$v</sparkle:version><sparkle:shortVersionString>$short</sparkle:shortVersionString><sparkle:minimumSystemVersion>$os</sparkle:minimumSystemVersion>
+   <sparkle:version>$v</sparkle:version><sparkle:shortVersionString>$short</sparkle:shortVersionString><sparkle:minimumUpdateVersion>21</sparkle:minimumUpdateVersion><sparkle:minimumSystemVersion>$os</sparkle:minimumSystemVersion>
    <description sparkle:descriptionFormat="plain-text">$notes</description>
-   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/$tag/Shengru.dmg" type="application/octet-stream" length="$size" sparkle:edSignature="$sig"/>
+   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/$tag/PhraseFlow.dmg" type="application/octet-stream" length="$size" sparkle:edSignature="$sig"/>
 ${delta_xml:+   <sparkle:deltas>$delta_xml</sparkle:deltas>}
+  </item>
+  <item><title>如流 1.1.2</title><sparkle:version>33</sparkle:version><sparkle:shortVersionString>1.1.2</sparkle:shortVersionString><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.2/Shengru.dmg" type="application/octet-stream" length="157412298" sparkle:edSignature="45VxgS+ynANPnVyaFsnF3A+gchs8tVR56jQoRAsBnJpvmYx2OK1v6W6y6Rp8K/va1iOuDl6vcYAeJJObgGa8AQ=="/>
   </item>
  </channel>
 </rss>

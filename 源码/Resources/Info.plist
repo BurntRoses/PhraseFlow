@@ -43,7 +43,7 @@
 	<key>SUEnableAutomaticChecks</key>
 	<false/>
 	<key>SUFeedURL</key>
-	<string>https://raw.githubusercontent.com/BurntRoses/shengru/main/appcast.xml</string>
+	<string>https://raw.githubusercontent.com/BurntRoses/PhraseFlow/main/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>PDNk2A9lIJwJNkJz5NUbOs6o+OyuirvFUYvMYYCknig=</string>
 	<key>SURequireSignedFeed</key>

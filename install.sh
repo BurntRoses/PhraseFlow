@@ -23,9 +23,10 @@ for d in /Applications "$HOME/Applications"; do
   done
 done
 if [[ ! -w "$dest" ]]; then dest="$HOME/Applications"; mkdir -p "$dest"; fi
-url=$(/usr/bin/xmllint --nonet --xpath 'string(/rss/channel/item[1]/enclosure/@url)' "$here/appcast.xml")
-[[ "$url" == https://github.com/BurntRoses/shengru/releases/download/*/Shengru.dmg ]] || fail '无法读取发布地址。'
-work=$(mktemp -d "${TMPDIR:-/tmp}/shengru-install.XXXXXX"); stage=''; mount="$work/volume"
+version=$(/usr/bin/xmllint --nonet --xpath 'string(/rss/channel/item[1]/*[local-name()="shortVersionString"])' "$here/appcast.xml")
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail '无法读取发布地址。'
+url="https://github.com/BurntRoses/PhraseFlow/releases/download/v$version/PhraseFlow.dmg"
+work=$(mktemp -d "${TMPDIR:-/tmp}/phraseflow-install.XXXXXX"); stage=''; mount="$work/volume"
 finish(){ if [[ -d "$mount/$app" ]]; then hdiutil detach "$mount" -quiet || return; fi; rm -rf "$work"; if [[ -n "$stage" ]]; then rm -rf "$stage"; fi; }; trap finish EXIT
 # A local source checkout may already contain the matching release image. Work on a private copy and verify it just like a download.
 if [[ -f "$here/PhraseFlow.dmg" ]]; then
@@ -36,7 +37,7 @@ fi
 (cd "$work" && /usr/bin/shasum -a 256 -c "$here/SHA256SUMS") || fail '安装镜像与本版不符，未安装。'
 mkdir "$mount"; hdiutil attach "$work/PhraseFlow.dmg" -nobrowse -readonly -mountpoint "$mount" -quiet
 [[ $(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$mount/$app/Contents/Info.plist") = cn.shengru.dictation ]] || fail '安装镜像中的应用不匹配。'
-stage=$(mktemp -d "$dest/.shengru-install.XXXXXX"); /usr/bin/ditto "$mount/$app" "$stage/$app"; /usr/bin/codesign --verify --strict --deep --all-architectures "$stage/$app"
+stage=$(mktemp -d "$dest/.phraseflow-install.XXXXXX"); /usr/bin/ditto "$mount/$app" "$stage/$app"; /usr/bin/codesign --verify --strict --deep --all-architectures "$stage/$app"
 # curl is not a Launch Services downloader. Mark the internet download for normal first-launch assessment.
 if ! /usr/bin/xattr -p com.apple.quarantine "$stage/$app" >/dev/null 2>&1; then
   /usr/bin/xattr -w com.apple.quarantine "$(printf '0083;%x;PhraseFlow Installer;' "$(date +%s)")" "$stage/$app"

@@ -112,7 +112,8 @@ import Sparkle
     guard let url, let parts=URLComponents(url:url,resolvingAgainstBaseURL:false), parts.scheme == "https", parts.host == "github.com",
           parts.user == nil,parts.password == nil,parts.port == nil,parts.query == nil,parts.fragment == nil else {return false}
     let path=parts.percentEncodedPath.components(separatedBy:"/")
-    guard path.count==7, path.prefix(5).map({$0.lowercased()}) == ["","burntroses","shengru","releases","download"],
+    guard path.count==7, path[0].isEmpty, path[1].lowercased() == "burntroses",
+          ["phraseflow","shengru"].contains(path[2].lowercased()), path[3] == "releases", path[4] == "download",
           path[5].range(of:#"^v[0-9]+(\.[0-9]+){2}$"#,options:.regularExpression) != nil else {return false}
     if !delta {return ["PhraseFlow.dmg","Shengru.dmg","Shengru.zip"].contains(path[6])}
     guard let a=UInt64(from),let b=UInt64(to),a<b,String(a)==from,String(b)==to else {return false}

@@ -4,7 +4,7 @@
 
 Mac 上的离线中英文听写。点进输入框，用右 ⌘ 说话。可以说完直接输入，也可以先在悬浮窗改几个字，再写回原处。
 
-**[下载 Mac 版 · 1.1.5（DMG）](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.5/Shengru.dmg)**　·　[版本说明](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.5)　·　[English](#english)
+**[下载 Mac 版 · 1.1.5（DMG）](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.5/PhraseFlow.dmg)**　·　[版本说明](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.5)　·　[English](#english)
 
 **复制给 Agent：**
 ```text
@@ -63,6 +63,6 @@ Mac 上的离线中英文听写。点进输入框，用右 ⌘ 说话。可以�
 
 Add names to your vocabulary, choose between alternate spellings, or recheck a passage against its saved audio. The built-in bilingual model works on first launch. Extra models are optional; recordings, transcripts and vocabulary stay on your Mac.
 
-[Download 1.1.5 for Mac](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.5/Shengru.dmg) · [Release notes](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.5). Open the DMG, drag **如流** to **Applications** in the Finder sidebar, eject the image, then open the installed app. Update from PhraseFlow settings. If a permission is enabled in macOS but not working, choose **重新授权** next to it in PhraseFlow settings. Requires macOS 14 or later on Apple silicon or Intel. The interface is in Simplified Chinese. This pre-release is not notarized by Apple; see [Apple’s guide to first-launch alerts](https://support.apple.com/en-us/102445).
+[Download 1.1.5 for Mac](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.5/PhraseFlow.dmg) · [Release notes](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.5). Open the DMG, drag **如流** to **Applications** in the Finder sidebar, eject the image, then open the installed app. Update from PhraseFlow settings. If a permission is enabled in macOS but not working, choose **重新授权** next to it in PhraseFlow settings. Requires macOS 14 or later on Apple silicon or Intel. The interface is in Simplified Chinese. This pre-release is not notarized by Apple; see [Apple’s guide to first-launch alerts](https://support.apple.com/en-us/102445).
 
 [构建脚本 / Build script](源码/构建.command) · [第三方许可 / Third-party notices](源码/Resources/Licenses)
