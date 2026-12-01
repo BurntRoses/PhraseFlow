@@ -11,11 +11,7 @@ import UniformTypeIdentifiers
   private var releaseWindow:NSWindow?
   private var permissionQuit = false
   func applicationDidFinishLaunching(_ notification: Notification) {
-    let bundle=Bundle.main.bundleURL.standardizedFileURL
-    guard Installation.prepare(bundle) else {
-      // The installer may be launching the installed copy asynchronously.
-      if !Installation.handingOff { NSApp.terminate(nil) };return
-    }
+    Installation.noteLaunch(at:Bundle.main.bundleURL)
     do {
       let library = try Library(root: Library.home)
       guard let res = Bundle.main.resourceURL else { throw VoiceFault.message("找不到应用资源。") }
@@ -68,7 +64,6 @@ import UniformTypeIdentifiers
     let firstUse = !desk.options.welcomed
     desk.updates.noteInstallation(Installation.installedURL.flatMap(Installation.instanceKey(at:)),firstUse:firstUse,missingPermissions:!desk.missingPermissions.isEmpty)
     showHighlights=desk.updates.needsHighlights(firstUse:firstUse)
-    // Take the bookmark only in the installed process, never in a disk-image installer.
     if let visit=PermissionVisit.take() {
       desk.resumePermissions(visit)
       if firstUse || visit.page == .guide { onboard(resumePermissions:true) }
@@ -334,7 +329,7 @@ import UniformTypeIdentifiers
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
-    guard desk != nil else { return false } // The installer has no dictation workspace.
+    guard desk != nil else { return false }
     if let welcome, welcome.isVisible { Self.present(welcome) }
     else if let window, window.isVisible { Self.present(window) }
     else if desk?.options.welcomed == false { onboard()

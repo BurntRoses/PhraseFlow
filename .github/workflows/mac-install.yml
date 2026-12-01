@@ -1,0 +1,85 @@
+name: Mac 安装验收
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 发布标签
+        required: true
+        type: string
+# Draft assets require push access; expose the token only during the download.
+permissions:
+  contents: write
+jobs:
+  first-launch:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - name: 下载待发布镜像
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern PhraseFlow.dmg
+      - name: 检查镜像、首次打开和再次启动
+        run: |
+          set -euo pipefail
+          mount="$RUNNER_TEMP/disk"
+          mkdir "$mount"
+          hdiutil verify -quiet PhraseFlow.dmg
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" -quiet PhraseFlow.dmg
+          test "$(readlink "$mount/Applications")" = /Applications
+          test ! -e /Applications/如流.app
+          ditto "$mount/如流.app" /Applications/如流.app
+          codesign --verify --deep --strict --all-architectures /Applications/如流.app
+
+          cat > "$RUNNER_TEMP/launch.swift" <<'SWIFT'
+          import AppKit
+          import CoreGraphics
+          let bundle = URL(fileURLWithPath: CommandLine.arguments[1])
+          let id = "cn.shengru.dictation"
+          func apps() -> [NSRunningApplication] {
+            NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { !$0.isTerminated }
+          }
+          func tick() { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.15)) }
+          func wait(_ seconds: Double, _ condition: () -> Bool) -> Bool {
+            let end = Date(timeIntervalSinceNow: seconds)
+            while Date() < end { if condition() { return true }; tick() }
+            return condition()
+          }
+          func launch() {
+            let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/open"); p.arguments = [bundle.path]
+            try! p.run(); p.waitUntilExit(); precondition(p.terminationStatus == 0)
+          }
+          func welcome(_ pid: pid_t) -> Bool {
+            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements], kCGNullWindowID) as? [[String:Any]] ?? []
+            return list.contains { w in
+              guard (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
+                    w[kCGWindowLayer as String] as? Int == 0,
+                    let b = w[kCGWindowBounds as String] as? [String:Double] else {return false}
+              if let name = w[kCGWindowName as String] as? String, !name.isEmpty {return name == "如流使用引导"}
+              // Window titles may be private. Distinguish onboarding from an NSAlert by its fixed content size.
+              return abs((b["Width"] ?? 0) - 494) < 3 && (428...480).contains(b["Height"] ?? 0)
+            }
+          }
+          precondition(apps().isEmpty); launch()
+          var pid: pid_t?
+          precondition(wait(30) {
+            guard apps().count == 1, let a = apps().first, a.isFinishedLaunching, welcome(a.processIdentifier) else {return false}
+            pid = a.processIdentifier; return true
+          }, "No onboarding window")
+          launch()
+          let deadline = Date(timeIntervalSinceNow: 4)
+          while Date() < deadline {
+            let running = apps()
+            precondition(running.count == 1 && running[0].processIdentifier == pid, "Launch loop")
+            tick()
+          }
+          precondition(welcome(pid!)); precondition(apps().first!.terminate())
+          precondition(wait(15) { apps().isEmpty })
+          SWIFT
+          swiftc "$RUNNER_TEMP/launch.swift" -o "$RUNNER_TEMP/check-launch"
+          "$RUNNER_TEMP/check-launch" "$mount/如流.app"
+          hdiutil detach "$mount" -quiet
+          "$RUNNER_TEMP/check-launch" /Applications/如流.app
+          "$RUNNER_TEMP/check-launch" /Applications/如流.app

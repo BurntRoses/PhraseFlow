@@ -22,14 +22,13 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.1.5</string>
+	<string>1.1.6</string>
 	<key>CFBundleVersion</key>
-	<string>36</string>
+	<string>37</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>PhraseFlowReleaseNotes</key>
-	<string>可在如流内重新授权麦克风、辅助功能或输入监控。只处理选中的一项，重新打开后回到原来的权限页。
-从安装镜像打开新版，可直接替换旧版并启动，保留听写记录、词库和设置。</string>
+	<string>将如流拖入“应用程序”即可安装。修复了首次打开时反复弹出安装窗口的问题。</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>
