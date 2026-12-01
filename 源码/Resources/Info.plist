@@ -22,16 +22,14 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.1.4</string>
+	<string>1.1.5</string>
 	<key>CFBundleVersion</key>
-	<string>35</string>
+	<string>36</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>PhraseFlowReleaseNotes</key>
-	<string>开启权限后，可按系统提示退出并重新打开，接着完成设置。
-从“应用程序”打开的如流可以原位更新。
-浮窗一行显示听写状态、目标应用和结束方式。输入框稍晚就绪也能接上；若未能写入，可重选原窗口的输入框，无需重录。
-修正了短按结束时误用按住听写设置的问题。</string>
+	<string>可在如流内重新授权麦克风、辅助功能或输入监控。只处理选中的一项，重新打开后回到原来的权限页。
+从安装镜像打开新版，可直接替换旧版并启动，保留听写记录、词库和设置。</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>

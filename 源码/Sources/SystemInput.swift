@@ -56,14 +56,14 @@ enum Access: String, CaseIterable {
     }
     // The native alert owns navigation. Its return value is not the user's final decision.
   }
-  // Only remove this installed app's Accessibility decision, never another service or app.
-  // A successful reset is not a grant. The current GUI process must request consent itself.
-  @MainActor static func clearOldAccessibility(completion:@escaping (Bool)->Void) {
-    guard Installation.updateBundle() != nil else {completion(false);return}
+  // Scope both arguments to a known service and this installed app; never reset All.
+  var resetArguments: [String] { ["reset", rawValue, Installation.id] }
+  @MainActor func clearDecision(completion:@escaping (Bool)->Void) {
+    guard Installation.updateBundle() != nil, !granted else {completion(false);return}
+    let arguments=resetArguments
     DispatchQueue.global(qos:.userInitiated).async {
       let task=Process();task.executableURL=URL(fileURLWithPath:"/usr/bin/tccutil")
-      task.arguments=["reset", Access.insertText.rawValue, Installation.id]
-      task.standardOutput=FileHandle.nullDevice;task.standardError=FileHandle.nullDevice
+      task.arguments=arguments;task.standardOutput=FileHandle.nullDevice;task.standardError=FileHandle.nullDevice
       var ok=false
       do {try task.run();task.waitUntilExit();ok=task.terminationStatus==0} catch {}
       let result=ok;DispatchQueue.main.async {completion(result)}
@@ -89,10 +89,13 @@ enum PermissionPage: String { case guide, settings }
 struct PermissionVisit: Equatable {
   let page: PermissionPage
   var requested: Set<Access>
+  var askOnReturn: Access? = nil
   private static let key = "permissions.returnPage"
 
   func save(in defaults: UserDefaults = .standard, now: Date = Date()) {
-    defaults.set(["page": page.rawValue, "requests": requested.map(\.rawValue), "date": now], forKey: Self.key)
+    var item:[String:Any] = ["page":page.rawValue, "requests":requested.map(\.rawValue), "date":now]
+    if let askOnReturn, requested.contains(askOnReturn) { item["ask"]=askOnReturn.rawValue }
+    defaults.set(item, forKey: Self.key)
     defaults.synchronize() // the next reader may already be a new process
   }
   static func clear(in defaults: UserDefaults = .standard) { defaults.removeObject(forKey: key) }
@@ -102,7 +105,8 @@ struct PermissionVisit: Equatable {
           (0...1800).contains(now.timeIntervalSince(time)), let raw = item["page"] as? String,
           let page = PermissionPage(rawValue: raw), let names = item["requests"] as? [String] else { return nil }
     let requests = Set(names.compactMap(Access.init(rawValue:)))
-    return requests.isEmpty ? nil : Self(page: page, requested: requests)
+    let ask=(item["ask"] as? String).flatMap(Access.init(rawValue:)).flatMap { requests.contains($0) ? $0 : nil }
+    return requests.isEmpty ? nil : Self(page: page, requested: requests, askOnReturn:ask)
   }
 }
 // Listen only. A passive tap handles other apps without swallowing their keystrokes.

@@ -1,5 +1,6 @@
 import AppKit
 import CoreServices
+import Security
 
 // Names may change. The installed bundle ID, storage domain and update key do not.
 enum Installation {
@@ -97,10 +98,10 @@ enum Installation {
     if let existing=originals.first {
       let build:(URL)->Int? = { url in (Bundle(url:url)?.object(forInfoDictionaryKey:"CFBundleVersion") as? String).flatMap(Int.init) }
       if let incoming=build(source), let old=build(existing), incoming>old {
-        // Finder owns replacement of an existing install. Do not overwrite a running app or its unsaved draft.
-        a.messageText="替换已安装的如流";a.informativeText="退出旧版，将镜像中的如流拖到旧版所在文件夹，选择“替换”。听写记录和设置会保留。"
-        a.addButton(withTitle:"显示安装位置");a.addButton(withTitle:"取消");NSApp.activate()
-        if a.runModal() == .alertFirstButtonReturn {NSWorkspace.shared.activateFileViewerSelecting([existing])};return false
+        a.messageText="安装新版如流？";a.informativeText="旧版将退出。听写记录、词库和设置都会保留。"
+        a.addButton(withTitle:"更新并打开");a.addButton(withTitle:"取消");NSApp.activate()
+        if a.runModal() == .alertFirstButtonReturn { replaceInstalled(source, at:existing) }
+        return false
       }
       a.messageText="如流已安装";a.addButton(withTitle:"打开如流");a.addButton(withTitle:"取消")
       NSApp.activate();if a.runModal() == .alertFirstButtonReturn { openInstalled(existing) };return false
@@ -115,6 +116,75 @@ enum Installation {
       let copy=stage.appendingPathComponent("如流.app");try fm.copyItem(at:source,to:copy)
       try fm.moveItem(at:copy,to:dest);openInstalled(dest);return false
     } catch { NSAlert(error:error).runModal();return false }
+  }
+
+  // A signed installation must keep its signer. Ad-hoc preview builds can only be
+  // replaced here through the user's explicit DMG install action, never silently.
+  static func verifyReplacement(_ candidate:URL, previous:URL) throws {
+    var old:SecStaticCode?, next:SecStaticCode?, info:CFDictionary?
+    let empty=SecCSFlags(), full=SecCSFlags(rawValue:kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate)
+    guard let from=Bundle(url:previous),let to=Bundle(url:candidate),
+          from.bundleIdentifier==id,to.bundleIdentifier==id,
+          let a=Int(from.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? ""),
+          let b=Int(to.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? ""),b>a,
+          let key=from.object(forInfoDictionaryKey:"SUPublicEDKey") as? String,!key.isEmpty,
+          key==to.object(forInfoDictionaryKey:"SUPublicEDKey") as? String,
+          SecStaticCodeCreateWithPath(previous as CFURL,empty,&old)==errSecSuccess,let old,
+          SecStaticCodeCreateWithPath(candidate as CFURL,empty,&next)==errSecSuccess,let next,
+          SecCodeCopySigningInformation(old,SecCSFlags(rawValue:kSecCSSigningInformation),&info)==errSecSuccess,
+          let flags=(info as? [String:Any])?[kSecCodeInfoFlags as String] as? NSNumber else {
+      throw VoiceFault.message("安装包与当前如流不匹配，已保留原版。")
+    }
+    var requirement:SecRequirement?
+    if flags.uint32Value & SecCodeSignatureFlags.adhoc.rawValue == 0 {
+      guard SecCodeCopyDesignatedRequirement(old,empty,&requirement)==errSecSuccess, requirement != nil else {
+        throw VoiceFault.message("无法核对原版的签名，未替换应用。")
+      }
+    }
+    guard SecStaticCodeCheckValidity(next,full,requirement)==errSecSuccess else {
+      throw VoiceFault.message("安装包未通过校验，已保留原版。")
+    }
+  }
+  static func swapPrepared(_ copy:URL, at existing:URL, expected:String) throws {
+    guard instanceKey(at:existing)==expected, (try? existing.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink)==false,
+          renamex_np(copy.path,existing.path,UInt32(RENAME_SWAP))==0 else {
+      throw VoiceFault.message("未能替换原版。如流和听写记录未改动。")
+    }
+  }
+  @MainActor private static func replaceInstalled(_ source:URL, at existing:URL) {
+    guard let expected=instanceKey(at:existing) else {return}
+    handingOff=true
+    let progress=NSPanel(contentRect:NSRect(x:0,y:0,width:260,height:72),styleMask:[.titled],backing:.buffered,defer:false)
+    progress.title="更新如流"
+    let spinner=NSProgressIndicator(frame:NSRect(x:20,y:24,width:22,height:22))
+    spinner.style = .spinning; spinner.startAnimation(nil)
+    let status=NSTextField(labelWithString:"正在校验安装包…");status.frame=NSRect(x:54,y:23,width:190,height:25)
+    progress.contentView?.addSubview(spinner);progress.contentView?.addSubview(status);progress.center();progress.orderFrontRegardless()
+    Task { @MainActor in
+      let stage=existing.deletingLastPathComponent().appendingPathComponent(".phraseflow-"+UUID().uuidString)
+      let copy=stage.appendingPathComponent("如流.app")
+      do {
+        try fm.createDirectory(at:stage,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+        defer {try? fm.removeItem(at:stage)}
+        try await Task.detached {
+          try fm.copyItem(at:source,to:copy);try verifyReplacement(copy,previous:existing)
+        }.value
+        func running()->[NSRunningApplication] {
+          NSRunningApplication.runningApplications(withBundleIdentifier:id).filter {
+            $0.processIdentifier != getpid() && $0.bundleURL.flatMap{installedHost(for:$0)}.map{sameLocation($0,existing)}==true
+          }
+        }
+        status.stringValue="正在等待旧版退出…"
+        for app in running() { _=app.terminate() } // Regular quit respects unsaved drafts.
+        let deadline=ContinuousClock.now.advanced(by:.seconds(20))
+        while !running().isEmpty && .now < deadline {try await Task.sleep(for:.milliseconds(120))}
+        guard running().isEmpty else {throw VoiceFault.message("旧版仍在运行。请先完成听写或审阅，再更新。")}
+        try swapPrepared(copy,at:existing,expected:expected)
+        progress.orderOut(nil); openInstalled(existing)
+      } catch {
+        progress.orderOut(nil);NSApp.activate();NSAlert(error:error).runModal();NSApp.terminate(nil)
+      }
+    }
   }
 
   @MainActor private static func openInstalled(_ target:URL) {

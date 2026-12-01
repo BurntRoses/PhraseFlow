@@ -2,17 +2,15 @@
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
 --><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
  <channel><title>如流 · PhraseFlow</title><link>https://github.com/BurntRoses/shengru</link><description>macOS</description>
-  <item><title>如流 1.1.4</title><pubDate>Mon, 30 Nov 2026 17:57:41 +0000</pubDate>
-   <sparkle:version>35</sparkle:version><sparkle:shortVersionString>1.1.4</sparkle:shortVersionString><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-   <description sparkle:descriptionFormat="plain-text">开启权限后，可按系统提示退出并重新打开，接着完成设置。
-从“应用程序”打开的如流可以原位更新。
-浮窗一行显示听写状态、目标应用和结束方式。输入框稍晚就绪也能接上；若未能写入，可重选原窗口的输入框，无需重录。
-修正了短按结束时误用按住听写设置的问题。</description>
-   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.4/Shengru.dmg" type="application/octet-stream" length="157463797" sparkle:edSignature="aYxkYWffkMhRWKO3PevOoms6G245lIKda3VTHzoUodusrZQ5gU1Xf1wK+DSXww7C+IYcpeUbaY+CKz41TdZLBQ=="></enclosure>
-   <sparkle:deltas><enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.4/PhraseFlow-33-35.delta" type="application/octet-stream" length="883906" sparkle:deltaFrom="33" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:edSignature="Y7a4H2eUKPvMslKW+C4+RUPSOGwq6dJGyw1CCF2zVJh6t3xQtnMeSY8l4snD7z6XA279P2rrQVhLaCY3kJWmBg=="></enclosure><enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.4/PhraseFlow-34-35.delta" type="application/octet-stream" length="669230" sparkle:deltaFrom="34" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:edSignature="cEgo+VMBv0hlA2Y+uHPkb0aS5dNyRpIcEaA7/tQOWo66/sIshap/aj0FkiQl52AL9yqUW5ecc3oy0WNFfCDgBQ=="></enclosure></sparkle:deltas>
+  <item><title>如流 1.1.5</title><pubDate>Tue, 01 Dec 2026 05:18:54 +0000</pubDate>
+   <sparkle:version>36</sparkle:version><sparkle:shortVersionString>1.1.5</sparkle:shortVersionString><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+   <description sparkle:descriptionFormat="plain-text">可在如流内重新授权麦克风、辅助功能或输入监控。只处理选中的一项，重新打开后回到原来的权限页。
+从安装镜像打开新版，可直接替换旧版并启动，保留听写记录、词库和设置。</description>
+   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.5/Shengru.dmg" type="application/octet-stream" length="157450760" sparkle:edSignature="iAQew/GRzvoYuoWRlq8bdwN9KPmGHge8DUGyRqBukQ++XYD+97RfcB0tAPHk0TJzw7B1BC5nws0taiV9l2hBBA=="></enclosure>
+   <sparkle:deltas><enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.5/PhraseFlow-35-36.delta" type="application/octet-stream" length="667834" sparkle:deltaFrom="35" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:edSignature="H/aLdOUe9LVxe+e4T0Eo1rKntfjro4P4zbAcqfFTrVlnSXpidpSu5Cywu2TMITHJlGUyE1sw8kjCXbnWld8ACg=="></enclosure></sparkle:deltas>
   </item>
  </channel>
 </rss><!-- sparkle-signatures:
-edSignature: e+EJlI8nRsdEmHdBN6JeLtIhwQyIgJ4IJQ0m927702f9v42n6T0ndj4KBUwKuLt+x7hUxRRSuVuMDDRviof6Aw==
-length: 2222
+edSignature: uaRtZ46MoUIAZRzoZpnzVYqM3KVyUzhfwJh/o+amDS3ilU1aR9ND6/boVx/xXcs8pv4MaCFASoTkA0mkHxqnAg==
+length: 1752
 -->

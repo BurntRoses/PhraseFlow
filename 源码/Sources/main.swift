@@ -73,6 +73,12 @@ import UniformTypeIdentifiers
       desk.resumePermissions(visit)
       if firstUse || visit.page == .guide { onboard(resumePermissions:true) }
       else { desk.settingsSection = .privacy; open(.settings) }
+      if let access=visit.askOnReturn {
+        DispatchQueue.main.async { [weak self] in
+          guard let d=self?.desk else {return}; d.refresh()
+          d.perform(d.permissionStep(access),for:access,from:visit.page)
+        }
+      }
     } else if firstUse {
       // Present after Launch Services has handed activation to the installed copy. Reopen may have already done so.
       DispatchQueue.main.async { [weak self] in

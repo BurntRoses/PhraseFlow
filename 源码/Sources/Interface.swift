@@ -370,14 +370,15 @@ struct PermissionLine: View {
       VStack(alignment: .leading, spacing: 3) {
         HStack(spacing:5) {Text(access.title).font(.system(size:13,weight:.medium));if access == .microphone {
           Button {micTip.toggle()} label:{Image(systemName:"info.circle").foregroundStyle(.secondary)}.buttonStyle(.plain).accessibilityLabel("减少背景噪声").help("减少背景噪声").popover(isPresented:$micTip){VStack(alignment:.leading,spacing:5){Text("减少背景噪声").font(.headline);Text("录音时，点按菜单栏的麦克风图标。如果有“麦克风模式”，可选择“语音突显”。").fixedSize(horizontal:false,vertical:true)}.padding(14).frame(width:240)}
-        } else if access == .insertText && !d.allowInsert {
-          Button {accessHelp=true} label:{Image(systemName:"questionmark.circle").foregroundStyle(.secondary)}
-            .buttonStyle(.plain).accessibilityLabel("辅助功能已打开但没有生效").help("已打开但没有生效？")
         }}
         Text(access.purpose).font(.caption).foregroundStyle(.secondary).fixedSize(
           horizontal: false, vertical: true)
       }
       Spacer(minLength: 8)
+      if d.offersReauthorization(access) {
+        Button("重新授权…"){accessHelp=true}.buttonStyle(.link)
+          .accessibilityLabel("重新授权" + access.title).disabled(!d.canQuitForPermissions)
+      }
       Group {
         let step = d.permissionStep(access)
         switch step {
@@ -386,35 +387,22 @@ struct PermissionLine: View {
         case .restricted: Text("受系统限制").font(.callout).foregroundStyle(.secondary)
         case .waiting: Text("等待允许").font(.callout).foregroundStyle(.secondary)
         case .ask, .settings:
-          if access == .insertText && d.reauthorization == .clearing {Text("正在清除…").foregroundStyle(.secondary)}
+          if d.reauthorization == .clearing(access) {Text("正在准备…").foregroundStyle(.secondary)}
           else {
             Button(step == .ask ? "允许…" : "打开设置") {d.perform(step,for:access,from:page)}
-              .deskAction(primary:d.missingPermissions.first == access).accessibilityLabel(step == .ask ? "允许" + access.title : "打开" + access.title + "设置")
+              .deskAction(primary:d.missingPermissions.first == access).disabled(d.reauthorization.clearing).accessibilityLabel(step == .ask ? "允许" + access.title : "打开" + access.title + "设置")
           }
         }
       }.frame(minWidth: 80, alignment: .trailing)
     }.frame(minHeight: 46)
-    .popover(isPresented:$accessHelp) {
-      VStack(alignment:.leading,spacing:10) {
-        if d.recheckedPermissions.contains(access) {
-          Text("重新授权辅助功能？").font(.headline)
-          Text("只清除如流的辅助功能授权，再由你重新允许。录音和设置会保留。").fixedSize(horizontal:false,vertical:true)
-          HStack {Button("取消"){accessHelp=false}.deskAction();Spacer();Button("清除并重新请求"){accessHelp=false;d.requestFreshAccessibility(from:page)}.deskAction(primary:true)}
-        } else {
-          Text("已在系统设置中开启？").font(.headline)
-          Text("重新打开如流，再检查辅助功能。").font(.callout)
-          HStack { Button("取消"){accessHelp=false}.deskAction(); Spacer(); PermissionReopenButton(d:d) {
-            accessHelp=false; d.beginPermissionVisit(access,on:page,openedSettings:true)
-            DispatchQueue.main.async { d.reopenForPermissions?(page) }
-          } }
-        }
-      }.padding(14).frame(width:280)
-    }
-    if access == .insertText && !d.allowInsert {
-      if d.reauthorization == .failed { VStack(alignment:.leading,spacing:5) {
-        Text("未能清除旧授权。在系统设置中移除旧的如流，再添加当前应用。").font(.callout)
-        HStack {Button("打开辅助功能设置"){d.beginPermissionVisit(access,on:page,openedSettings:true);access.openSettings()}.deskAction();if let url=Installation.installedURL {Button("显示当前应用"){NSWorkspace.shared.activateFileViewerSelecting([url])}.deskAction()}}
-      }} else if d.reauthorization == .requested {Text("旧授权已清除，请在系统设置中允许如流。").font(.callout).foregroundStyle(.secondary)}
+    .alert("重新授权" + access.title + "？", isPresented:$accessHelp) {
+      Button("取消",role:.cancel){}
+      Button("重新授权"){d.reauthorize(access,from:page)}
+    } message: { Text("如流将重新打开，向系统请求这项权限。其他权限、听写记录和词库不变。") }
+    if d.reauthorization == .failed(access) {
+      HStack { Text("未能重置" + access.title + "权限。").font(.callout); Spacer()
+        Button("打开系统设置"){d.beginPermissionVisit(access,on:page,openedSettings:true);access.openSettings()}.deskAction()
+      }
     }
   }
 }

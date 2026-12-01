@@ -91,7 +91,6 @@ final class Desk: ObservableObject {
   @Published private var requestingMic = false
   private var lastPrompt: (Access, TimeInterval)?
   @Published private(set) var permissionVisit: PermissionVisit?
-  private(set) var recheckedPermissions = Set<Access>()
   @Published private var returnedToPermissions = false
   var reopenForPermissions: ((PermissionPage) -> Void)?
   @Published var rows: [Record]
@@ -312,7 +311,8 @@ final class Desk: ObservableObject {
     let i = Access.insertText.granted
     if allowMic != m { allowMic = m }
     if allowKey != k { allowKey = k }
-    if allowInsert != i { allowInsert = i; if i {reauthorization = .idle} }
+    if allowInsert != i { allowInsert = i }
+    if case .failed(let access) = reauthorization, permissionStep(access) == .allowed { reauthorization = .idle }
     // A right-hand modifier needs a keyboard tap. Keep the user's preference, but provide
     // a registered chord immediately while that tap is unavailable. Restore it on grant.
     let wanted = options.trigger, preferred = (!wanted.registered && !k) ? Trigger.shortcut : wanted
@@ -348,7 +348,9 @@ final class Desk: ObservableObject {
     access.step(granted: access == .insertText ? allowInsert : allowKey, mic: microphoneStatus,
                 asked: prompted.contains(access), pending: requestingMic)
   }
-  enum Reauthorization { case idle, clearing, requested, failed }
+  enum Reauthorization: Equatable { case idle, clearing(Access), failed(Access)
+    var clearing:Bool { if case .clearing = self {return true};return false }
+  }
   @Published private(set) var reauthorization:Reauthorization = .idle
   func beginPermissionVisit(_ access: Access, on page: PermissionPage, openedSettings: Bool) {
     var visit = permissionVisit.flatMap { $0.page == page ? $0 : nil } ?? PermissionVisit(page: page, requested: [])
@@ -360,8 +362,8 @@ final class Desk: ObservableObject {
     if permissionVisit != nil { returnedToPermissions = true }
   }
   func resumePermissions(_ visit: PermissionVisit) {
-    recheckedPermissions = visit.requested
     prompted.formUnion(visit.requested.subtracting([.microphone]))
+    if let access=visit.askOnReturn { prompted.remove(access) }
     refresh(retryKeyboard:true)
   }
   func leavePermissions(_ page: PermissionPage) {
@@ -380,17 +382,34 @@ final class Desk: ObservableObject {
   }
   @MainActor var canQuitForPermissions: Bool {
     allowsUpdateRestart && !panelEditing && !choosingField && rehearing == nil && !restartingForUpdate
-      && !updates.busy && reauthorization != .clearing && !Self.composing
+      && !updates.busy && !reauthorization.clearing && !Self.composing
   }
-  @MainActor func requestFreshAccessibility(from page: PermissionPage) {
-    refresh(); guard !allowInsert, reauthorization != .clearing else {return}
-    reauthorization = .clearing
-    Access.clearOldAccessibility { [weak self] ok in
-      guard let self else {return}; self.refresh()
-      if self.allowInsert {self.reauthorization = .idle; return}
-      guard ok else {self.reauthorization = .failed;return}
-      self.reauthorization = .requested; self.prompted.remove(.insertText); self.lastPrompt=nil
-      self.perform(.ask,for:.insertText,from:page)
+  func offersReauthorization(_ access: Access) -> Bool {
+    switch permissionStep(access) {
+    case .ask: return options.welcomed || prompted.contains(access)
+    case .settings: return true
+    default: return false
+    }
+  }
+  @MainActor func reauthorize(_ access: Access, from page: PermissionPage) {
+    refresh()
+    guard offersReauthorization(access), canQuitForPermissions else {return}
+    let before=permissionVisit
+    let visit=PermissionVisit(page:page, requested:[access], askOnReturn:access)
+    permissionVisit=visit;visit.save()
+    reauthorization = .clearing(access)
+    access.clearDecision { [weak self] ok in
+      guard let self else {return}
+      self.refresh()
+      guard ok else {
+        self.permissionVisit=before
+        if let before { before.save() } else { PermissionVisit.clear() }
+        self.reauthorization = self.permissionStep(access) == .allowed ? .idle : .failed(access);return
+      }
+      self.reauthorization = .idle
+      // Ask from a fresh installed process, not one with the old system decision cached.
+      self.permissionVisit=visit; self.returnedToPermissions=true; visit.save()
+      self.reopenForPermissions?(page)
     }
   }
   func perform(_ step: Access.Step, for access: Access, from page: PermissionPage? = nil) {

@@ -4,7 +4,7 @@
 
 Mac 上的离线中英文听写。点进输入框，用右 ⌘ 说话。可以说完直接输入，也可以先在悬浮窗改几个字，再写回原处。
 
-**[下载 Mac 版 · 1.1.4（DMG）](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.4/Shengru.dmg)**　·　[版本说明与校验值](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.4)　·　[English](#english)
+**[下载 Mac 版 · 1.1.5（DMG）](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.5/Shengru.dmg)**　·　[版本说明与校验值](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.5)　·　[English](#english)
 
 适用于 macOS 14 及以上，支持 Apple 芯片和 Intel Mac。安装包内含「均衡听写」，第一次听写不用下载模型。
 
@@ -31,18 +31,19 @@ Mac 上的离线中英文听写。点进输入框，用右 ⌘ 说话。可以�
 
 ## 安装与权限
 
-1. 下载并打开 `Shengru.dmg`，双击「如流」，选「安装并打开」。之后从「应用程序」启动。
+1. 下载并打开 `Shengru.dmg`，双击「如流」，选「安装并打开」。如果已有旧版，选「更新并打开」，不必先卸载。
 2. 跟随引导开启**麦克风**（录音）、**辅助功能**（写入其他应用）和**输入监控**（识别右 ⌘）。若 macOS 提示「退出并重新打开」，点它即可回到刚才的权限页。引导里有练习输入框，不录音，也不会往其他应用写字。
-3. 文字、录音、词库都留在本机。文字和录音可以分别选择是否保存；更多模型在「设置 → 模型」按需下载，安装后同样离线使用。
+3. 如果系统开关已开，如流仍提示未允许，在「设置 → 权限与记录」点该项的「重新授权」。如流重新打开后只请求这一项，不改其他权限，也不删听写记录。
+4. 文字、录音、词库都留在本机。文字和录音可以分别选择是否保存；更多模型在「设置 → 模型」按需下载，安装后同样离线使用。
 
-**首次打开：** 1.1.4 是尚未经过 Apple 公证的候选版。若提示「无法验证开发者」，请先核对[发布页的校验值](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.4)，再按 [Apple 的首次打开说明](https://support.apple.com/zh-cn/102445)操作。若提示文件已损坏或包含恶意软件，请停止安装。
+**首次打开：** 1.1.5 是尚未经过 Apple 公证的候选版。若提示「无法验证开发者」，请先核对[发布页的校验值](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.5)，再按 [Apple 的首次打开说明](https://support.apple.com/zh-cn/102445)操作。若提示文件已损坏或包含恶意软件，请停止安装。
 
 <details>
 <summary>查看权限与模型界面</summary>
 
 **设置 → 权限与记录**
 
-<img src="docs/update-permissions.png" width="720" alt="权限与记录设置：分别查看麦克风、辅助功能、输入监控和本机记录选项">
+<img src="docs/update-permissions.png" width="720" alt="权限页示例：麦克风和辅助功能已允许；输入监控旁可以直接点重新授权">
 
 **设置 → 模型**
 
@@ -58,9 +59,7 @@ git clone --depth 1 https://github.com/BurntRoses/PhraseFlow.git
 bash PhraseFlow/install.sh
 ```
 
-已安装的用户直接打开「设置 → 更新」，可先看版本说明和下载大小。1.1.2、1.1.3 升到 1.1.4 均支持增量下载。
-
-**更新失败，或系统已开启权限但如流仍显示未允许？** 在本仓库主分支的文件夹里双击 `重新安装如流.command`。可以只重装，也可以选一项重新授权。右 ⌘ 无响应选「输入监控」；能听写但不能写入其他应用选「辅助功能」。若已安装同一份程序，重新授权时不会替换应用。记录、词库和设置都会保留。
+已安装的用户直接打开「设置 → 更新」，可先看版本说明和下载大小。1.1.4 升到 1.1.5 支持增量下载。
 
 </details>
 
@@ -70,6 +69,6 @@ bash PhraseFlow/install.sh
 
 Add names to your vocabulary, choose between alternate spellings, or recheck a passage against its saved audio. The built-in bilingual model works on first launch. Extra models are optional; recordings, transcripts and vocabulary stay on your Mac.
 
-[Download 1.1.4 for Mac](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.4/Shengru.dmg) · [Release notes and SHA-256](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.4). Open the DMG, double-click **如流**, then choose **安装并打开** (Install and Open). Requires macOS 14 or later on Apple silicon or Intel. The interface is in Simplified Chinese. This pre-release is not notarized by Apple; see [Apple’s guide to first-launch alerts](https://support.apple.com/en-us/102445).
+[Download 1.1.5 for Mac](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.5/Shengru.dmg) · [Release notes and SHA-256](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.5). Open the DMG, double-click **如流**, then choose **安装并打开** (Install and Open). For an existing install, choose **更新并打开** (Update and Open). If a permission is enabled in macOS but not working, choose **重新授权** next to it in PhraseFlow settings. Requires macOS 14 or later on Apple silicon or Intel. The interface is in Simplified Chinese. This pre-release is not notarized by Apple; see [Apple’s guide to first-launch alerts](https://support.apple.com/en-us/102445).
 
 [构建脚本 / Build script](源码/构建.command) · [第三方许可 / Third-party notices](源码/Resources/Licenses)
