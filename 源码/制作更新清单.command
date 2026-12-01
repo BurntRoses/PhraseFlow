@@ -33,7 +33,11 @@ add_baseline(){
   src=$(field '*[local-name()="version"]'); srcshort=$(field '*[local-name()="shortVersionString"]'); oldurl=$(field 'enclosure/@url')
   [[ $src =~ ^[1-9][0-9]*$ && $srcshort =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && ( $oldurl == "https://github.com/BurntRoses/shengru/releases/download/v$srcshort/PhraseFlow.dmg" || $oldurl == "https://github.com/BurntRoses/shengru/releases/download/v$srcshort/Shengru.dmg" ) ]] || exit 3
   (( src < v )) || { echo '新版构建编号须高于旧版。' >&2;exit 3; }
-  if [[ -z $baseline ]]; then baseline="$t/previous.dmg"; curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "https://github.com/BurntRoses/PhraseFlow/releases/download/v$srcshort/PhraseFlow.dmg" -o "$baseline"; fi
+  if [[ -z $baseline ]]; then
+    local filename=PhraseFlow.dmg
+    [[ $srcshort != 1.1.2 ]] || filename=Shengru.dmg
+    baseline="$t/previous.dmg"; curl --proto '=https' --proto-redir '=https' -fsSL --retry 2 "https://github.com/BurntRoses/PhraseFlow/releases/download/v$srcshort/$filename" -o "$baseline"
+  fi
   [[ $(stat -f%z "$baseline") == "$(field 'enclosure/@length')" ]] || exit 3
   "$tools/sign_update" --account "$account" --verify "$baseline" "$(field 'enclosure/@*[local-name()="edSignature"]')"
   hdiutil attach "$baseline" -readonly -nobrowse -mountpoint "$old" -quiet
