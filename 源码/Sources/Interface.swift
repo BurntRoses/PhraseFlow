@@ -375,7 +375,7 @@ struct PermissionLine: View {
           horizontal: false, vertical: true)
       }
       Spacer(minLength: 8)
-      if d.offersReauthorization(access) {
+      if d.offersReauthorization(access), !d.reconnectablePermissions.contains(access) {
         Button("重新授权…"){accessHelp=true}.buttonStyle(.link)
           .accessibilityLabel("重新授权" + access.title).disabled(!d.canQuitForPermissions)
       }
@@ -388,6 +388,7 @@ struct PermissionLine: View {
         case .waiting: Text("等待允许").font(.callout).foregroundStyle(.secondary)
         case .ask, .settings:
           if d.reauthorization == .clearing(access) {Text("正在准备…").foregroundStyle(.secondary)}
+          else if d.reconnectablePermissions.contains(access) { Text("待重新允许").font(.callout).foregroundStyle(.secondary) }
           else {
             Button(step == .ask ? "允许…" : "打开设置") {d.perform(step,for:access,from:page)}
               .deskAction(primary:d.missingPermissions.first == access).disabled(d.reauthorization.clearing).accessibilityLabel(step == .ask ? "允许" + access.title : "打开" + access.title + "设置")
@@ -399,7 +400,7 @@ struct PermissionLine: View {
       Button("取消",role:.cancel){}
       Button("重新授权"){d.reauthorize(access,from:page)}
     } message: { Text("如流将重新打开，向系统请求这项权限。其他权限、听写记录和词库不变。") }
-    if d.reauthorization == .failed(access) {
+    if case .failed(let items) = d.reauthorization, items.contains(access) {
       HStack { Text("未能重置" + access.title + "权限。").font(.callout); Spacer()
         Button("打开系统设置"){d.beginPermissionVisit(access,on:page,openedSettings:true);access.openSettings()}.deskAction()
       }
@@ -426,6 +427,19 @@ struct PermissionRows: View {
   @ObservedObject var d: Desk
   var page: PermissionPage = .settings
   var body: some View {
+    if !d.reconnectablePermissions.isEmpty {
+      HStack(spacing:12) {
+        VStack(alignment:.leading,spacing:4) {
+          Text("为新版如流重新授权").font(.headline)
+          Text(d.updatePermissionNotice)
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+        }
+        Spacer(minLength:4)
+        Button("重新请求"){d.reconnectAfterUpdate(from:page)}.deskAction(primary:true)
+          .disabled(!d.canQuitForPermissions)
+      }
+      Divider()
+    }
     PermissionLine(d:d, access:.microphone, page:page); Divider()
     PermissionLine(d:d, access:.insertText, page:page); Divider()
     if d.options.trigger.registered {

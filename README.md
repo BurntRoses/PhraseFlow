@@ -4,7 +4,7 @@
 
 Mac 上的离线中英文听写。点进输入框，用右 ⌘ 说话。可以说完直接输入，也可以先在悬浮窗改几个字，再写回原处。
 
-**[下载 Mac 版 · 1.1.7（DMG）](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.7/PhraseFlow.dmg)**　·　[版本说明](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.7)　·　[English](#english)
+**[下载 Mac 版 · 1.1.8（DMG）](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.8/PhraseFlow.dmg)**　·　[版本说明](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.8)　·　[English](#english)
 
 **复制给 Agent：**
 ```text
@@ -41,17 +41,17 @@ Mac 上的离线中英文听写。点进输入框，用右 ⌘ 说话。可以�
 ## 首次使用
 
 1. 跟随引导开启**麦克风**（录音）、**辅助功能**（写入其他应用）和**输入监控**（识别右 ⌘）。若 macOS 提示「退出并重新打开」，点它即可回到刚才的权限页。引导里有练习输入框，不录音，也不会往其他应用写字。
-2. 如果系统开关已开，如流仍提示未允许，在「设置 → 权限与记录」点该项的「重新授权」。如流重新打开后只请求这一项，不改其他权限，也不删听写记录。
+2. 更新后若辅助功能或输入监控没有生效，在更新说明中点「重新请求权限」，再按 macOS 提示允许。不必去系统设置手动删除旧版；也可以稍后在「设置 → 权限与记录」操作。
 3. 文字、录音、词库都留在本机。文字和录音可以分别选择是否保存；更多模型在「设置 → 模型」按需下载，安装后同样离线使用。
 
-**首次打开：** 1.1.7 候选版尚未经过 Apple 公证。如遇「无法验证开发者」提示，可查看 [Apple 的打开说明](https://support.apple.com/zh-cn/102445)。
+**首次打开：** 1.1.8 候选版尚未经过 Apple 公证。如遇「无法验证开发者」提示，可查看 [Apple 的打开说明](https://support.apple.com/zh-cn/102445)。
 
 <details>
 <summary>查看设置界面</summary>
 
 **设置 → 权限与记录**
 
-<img src="docs/update-permissions.png" width="720" alt="权限页示例：麦克风和辅助功能已允许；输入监控旁可以直接点重新授权">
+<img src="docs/update-permissions.png" width="720" alt="更新后的权限页：麦克风已允许，辅助功能和输入监控可一起重新请求">
 
 **设置 → 模型**
 
@@ -69,6 +69,6 @@ Mac 上的离线中英文听写。点进输入框，用右 ⌘ 说话。可以�
 
 Add names to your vocabulary, choose between alternate spellings, or recheck a passage against its saved audio. The built-in bilingual model works on first launch. Extra models are optional; recordings, transcripts and vocabulary stay on your Mac.
 
-[Download 1.1.7 for Mac](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.7/PhraseFlow.dmg) · [Release notes](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.7). Open the DMG, drag **如流** onto **Applications** beside it, eject the image, then open the installed app. Open Settings → About (关于) to check for updates, copy the project link, or share it. If a permission is enabled in macOS but not working, choose **重新授权** next to it in PhraseFlow settings. Requires macOS 14 or later on Apple silicon or Intel. The interface is in Simplified Chinese. This pre-release is not notarized by Apple; see [Apple’s guide to first-launch alerts](https://support.apple.com/en-us/102445).
+[Download 1.1.8 for Mac](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.8/PhraseFlow.dmg) · [Release notes](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.8). Open the DMG, drag **如流** onto **Applications** beside it, eject the image, then open the installed app. Open Settings → About (关于) to check for updates, copy the project link, or share it. If Accessibility or Input Monitoring stops working after an update, choose **重新请求权限** in the update notes and approve the macOS requests. There is no need to remove the old entry by hand. Requires macOS 14 or later on Apple silicon or Intel. The interface is in Simplified Chinese. This pre-release is not notarized by Apple; see [Apple’s guide to first-launch alerts](https://support.apple.com/en-us/102445).
 
 [构建脚本 / Build script](源码/构建.command) · [第三方许可 / Third-party notices](源码/Resources/Licenses)

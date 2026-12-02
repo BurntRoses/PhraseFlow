@@ -87,6 +87,23 @@ final class Desk: ObservableObject {
   @Published var allowMic = false
   @Published var allowKey = false
   @Published var allowInsert = false
+  @Published private(set) var upgradePermissions = Set<Access>()
+  private let updatePermissions = UpdatePermissions()
+  @MainActor func prepareUpdatePermissions(firstUse: Bool) {
+    guard let url = Installation.updateBundle()?.bundleURL,
+          let identity = UpdatePermissions.identity(at:url) else { return }
+    upgradePermissions = updatePermissions.launch(identity:identity, build:AppUpdates.installed.build,
+      previousBuild:UserDefaults.standard.string(forKey:"release.lastOpened"), firstUse:firstUse, missing:missingPermissions)
+  }
+  var reconnectablePermissions: [Access] { requiredPermissions.filter(upgradePermissions.contains) }
+  var updatePermissionNotice:String {
+    "将清除如流的旧授权记录（" + reconnectablePermissions.map(\.title).joined(separator:"、") + "）。如流重新打开后，请按系统提示允许。"
+  }
+  private func forgetUpdatePermissions(_ services: Set<Access>) {
+    let next = upgradePermissions.subtracting(services)
+    guard next != upgradePermissions else { return }
+    upgradePermissions = next; updatePermissions.save(next)
+  }
   @Published private var prompted = Set<Access>()
   @Published private var requestingMic = false
   private var lastPrompt: (Access, TimeInterval)?
@@ -312,7 +329,13 @@ final class Desk: ObservableObject {
     if allowMic != m { allowMic = m }
     if allowKey != k { allowKey = k }
     if allowInsert != i { allowInsert = i }
-    if case .failed(let access) = reauthorization, permissionStep(access) == .allowed { reauthorization = .idle }
+    if !upgradePermissions.isEmpty {
+      if i { forgetUpdatePermissions([.insertText]) }; if k { forgetUpdatePermissions([.keyboard]) }
+    }
+    if case .failed(let services) = reauthorization {
+      let left = services.filter { permissionStep($0) != .allowed }
+      if left != services { reauthorization = left.isEmpty ? .idle : .failed(left) }
+    }
     // A right-hand modifier needs a keyboard tap. Keep the user's preference, but provide
     // a registered chord immediately while that tap is unavailable. Restore it on grant.
     let wanted = options.trigger, preferred = (!wanted.registered && !k) ? Trigger.shortcut : wanted
@@ -348,7 +371,7 @@ final class Desk: ObservableObject {
     access.step(granted: access == .insertText ? allowInsert : allowKey, mic: microphoneStatus,
                 asked: prompted.contains(access), pending: requestingMic)
   }
-  enum Reauthorization: Equatable { case idle, clearing(Access), failed(Access)
+  enum Reauthorization: Equatable { case idle, clearing(Access), failed(Set<Access>)
     var clearing:Bool { if case .clearing = self {return true};return false }
   }
   @Published private(set) var reauthorization:Reauthorization = .idle
@@ -394,23 +417,39 @@ final class Desk: ObservableObject {
   @MainActor func reauthorize(_ access: Access, from page: PermissionPage) {
     refresh()
     guard offersReauthorization(access), canQuitForPermissions else {return}
-    let before=permissionVisit
-    let visit=PermissionVisit(page:page, requested:[access], askOnReturn:access)
-    permissionVisit=visit;visit.save()
-    reauthorization = .clearing(access)
-    access.clearDecision { [weak self] ok in
-      guard let self else {return}
-      self.refresh()
-      guard ok else {
-        self.permissionVisit=before
-        if let before { before.save() } else { PermissionVisit.clear() }
-        self.reauthorization = self.permissionStep(access) == .allowed ? .idle : .failed(access);return
+    renewPermissions([access], from:page)
+  }
+  @MainActor func reconnectAfterUpdate(from page: PermissionPage) {
+    refresh()
+    guard canQuitForPermissions else { return }
+    renewPermissions(reconnectablePermissions, from:page)
+  }
+  @MainActor private func renewPermissions(_ services:[Access], from page:PermissionPage) {
+    guard !services.isEmpty else { return }
+    var cleared = [Access](), failed = Set<Access>()
+    func advance(_ index:Int) {
+      guard index < services.count else {
+        reauthorization = failed.isEmpty ? .idle : .failed(failed)
+        guard let first = cleared.first(where:{ !$0.granted }) else { return }
+        // Only mark the first item as requested. Other cleared services keep their native
+        // Allow button after the single relaunch; never stack two system privacy prompts.
+        let visit = PermissionVisit(page:page, requested:[first], askOnReturn:first)
+        permissionVisit=visit; returnedToPermissions=true; visit.save()
+        reopenForPermissions?(page)
+        return
       }
-      self.reauthorization = .idle
-      // Ask from a fresh installed process, not one with the old system decision cached.
-      self.permissionVisit=visit; self.returnedToPermissions=true; visit.save()
-      self.reopenForPermissions?(page)
+      let access=services[index]
+      if access.granted { forgetUpdatePermissions([access]); advance(index+1); return }
+      reauthorization = .clearing(access)
+      access.clearDecision { [weak self] ok in
+        guard let self else { return }
+        if ok { cleared.append(access) }
+        if ok || access.granted { self.forgetUpdatePermissions([access]) }
+        else { failed.insert(access) }
+        advance(index+1)
+      }
     }
+    advance(0)
   }
   func perform(_ step: Access.Step, for access: Access, from page: PermissionPage? = nil) {
     refresh()

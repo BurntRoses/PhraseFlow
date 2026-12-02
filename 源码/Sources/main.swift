@@ -62,6 +62,7 @@ import UniformTypeIdentifiers
       }
     }
     let firstUse = !desk.options.welcomed
+    desk.prepareUpdatePermissions(firstUse:firstUse)
     desk.updates.noteInstallation(Installation.installedURL.flatMap(Installation.instanceKey(at:)),firstUse:firstUse,missingPermissions:!desk.missingPermissions.isEmpty)
     showHighlights=desk.updates.needsHighlights(firstUse:firstUse)
     if let visit=PermissionVisit.take() {
@@ -250,6 +251,13 @@ import UniformTypeIdentifiers
         switch choice {
         case .install: self.updatesPage();updates.install()
         case .ignore: updates.ignore()
+        case .reconnect:
+          self.showHighlights=false; self.desk.refresh()
+          updates.sawHighlights(missingPermissions:!self.desk.missingPermissions.isEmpty)
+          self.openPendingPermissions()
+          self.desk.reconnectAfterUpdate(from:.settings)
+        case .skipReconnect:
+          self.showHighlights=false; updates.sawHighlights(missingPermissions:false)
         case .next: self.showHighlights=false; self.desk.refresh();updates.sawHighlights(missingPermissions:!self.desk.missingPermissions.isEmpty);self.openPendingPermissions()
         case .later,nil: break
         }

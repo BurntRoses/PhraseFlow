@@ -139,7 +139,7 @@ struct WelcomeView: View {
 }
 
 enum ReleasePage { case offer(AppUpdates.Release, String), highlights }
-enum ReleaseAction { case later, install, ignore, next }
+enum ReleaseAction { case later, install, ignore, next, reconnect, skipReconnect }
 
 struct ReleaseSheet:View {
   @ObservedObject var d:Desk
@@ -153,7 +153,12 @@ struct ReleaseSheet:View {
       case .highlights:
         header("如流已更新",AppUpdates.installed.label)
         Divider();Text(AppUpdates.installed.notes).lineSpacing(4).fixedSize(horizontal:false,vertical:true)
-        HStack {Spacer();button(d.missingPermissions.isEmpty ? "开始使用" : "继续设置权限",.next,primary:true).keyboardShortcut(.defaultAction)}
+        if d.reconnectablePermissions.isEmpty {
+          HStack {Spacer();button(d.missingPermissions.isEmpty ? "开始使用" : "继续设置权限",.next,primary:true).keyboardShortcut(.defaultAction)}
+        } else {
+          Text(d.updatePermissionNotice).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+          HStack {button("稍后",.skipReconnect);Spacer();button("重新请求权限",.reconnect,primary:true).keyboardShortcut(.defaultAction)}
+        }
       case .offer(let offer,let installTitle):
         header("如流有新版本",offer.label + (offer.bytes>0 ? " · " + offer.package + " · " + ByteCountFormatter.string(fromByteCount:Int64(clamping:offer.bytes),countStyle:.file) : ""))
         if !offer.notes.isEmpty {Divider();Text(offer.notes).lineSpacing(4).fixedSize(horizontal:false,vertical:true)}
