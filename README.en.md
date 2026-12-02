@@ -4,25 +4,88 @@
 
 [简体中文](README.md) · English
 
-**Offline voice dictation for macOS.**
+**Offline dictation that learns your vocabulary.**
 
-Speak naturally and turn your words into text in any supported text field. Insert your dictation immediately, or review and edit it in a floating window before returning it to the original app.
+PhraseFlow brings Chinese and English voice typing to macOS. Start speaking at the cursor with a shortcut, then insert your words immediately or review them first. Context-aware corrections, a personal vocabulary, and dictation memory help PhraseFlow become familiar with the names and specialized terms you use, reducing repeated corrections.
+
+From everyday messages and emails to work documents, academic writing, and coding assistance, recognition, text refinement, and personalized memory all run locally.
 
 [**Download for Mac (DMG)**](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.8/PhraseFlow.dmg) · [Release notes](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.8) · [All releases](https://github.com/BurntRoses/PhraseFlow/releases)
 
-Requires macOS 14 or later. Supports both Apple silicon and Intel Macs. A bilingual speech recognition model is included, so dictation works offline after installation.
+Requires macOS 14 or later. Supports Apple silicon and Intel Macs. The bundled bilingual recognition model works offline immediately after installation.
 
 <img src="docs/frost.png" width="472" alt="PhraseFlow floating dictation window">
 
 ## Features
 
-- **Offline dictation:** Recognizes Chinese and English on your Mac, without sending your speech to a cloud recognition service.
-- **Global shortcut:** Start dictation with Right Command and insert the result into the original text field. In messaging apps, PhraseFlow fills the draft without sending it.
-- **Editable drafts:** Review the recognized text, correct individual words, and choose alternative spellings before inserting it.
-- **Text refinement:** Choose from verbatim transcription, light cleanup, concise speech, or structured lists.
-- **Personal vocabulary:** Add names and specialist terms, import vocabulary from TXT files, and retain confirmed corrections for future dictation. Blocklisted terms are deprioritized during recognition rather than deleted from the transcript.
-- **History and audio review:** Edit saved transcripts and reprocess saved recordings using enhanced recognition.
-- **Optional recognition models:** Download additional models in Settings and use them offline once installed.
+### Dictation memory that adapts to your vocabulary
+
+Names, places, project titles, and specialist terms are often difficult for general-purpose speech recognition models. PhraseFlow provides three complementary personalization mechanisms:
+
+- **Remember corrections:** Correct a recognition error in the floating window or history, and PhraseFlow can learn from the confirmed edit. The first correction becomes a candidate spelling; automatic application requires confirmation in separate recordings and a matching context. For example, correcting the Chinese homophone for an algal bloom can help PhraseFlow recognize the intended technical term in later discussions about algae.
+- **Collect frequently used words:** Build a personal vocabulary from distinctive words in saved dictation. Ordinary candidates need support from at least three independent dictation sessions, while deliberately confirmed words can be collected sooner. Recent usage and explicit confirmations receive higher priority.
+- **Connect consecutive dictations:** When transcript retention and context linking are enabled, consecutive dictations in the same application within three minutes can refer to the preceding passage, helping maintain consistent names and terminology.
+
+Each mechanism can be configured independently. Review, delete, or clear learned corrections, and remove collected words from your personal vocabulary.
+
+### Context-aware corrections and vocabulary
+
+PhraseFlow uses recognition results, pronunciation, context, and vocabulary to help distinguish homophones, proper names, and specialist terms. When the evidence is insufficient, it offers alternative spellings for review. Apply individual or multiple suggestions, or undo a correction. Spelled-out abbreviations such as `P D F` are combined into `PDF`.
+
+- **Built-in vocabulary:** Everyday life, place names, natural sciences, engineering and technology, humanities and arts, and civic affairs.
+- **Personal vocabulary:** Add names, project titles, specialist terms, and their pronunciations.
+- **Vocabulary import:** Import common text and tabular dictionaries, Rime dictionaries, and macOS text replacement files, with a preview before importing.
+- **Blocklist:** Reduce the likelihood of recognizing specified terms without deleting them from existing text.
+
+### Global dictation and floating review
+
+Start dictating directly in a supported text field without switching to PhraseFlow. The floating window displays recognition results as you speak. Right Command (⌘) is the default shortcut.
+
+| Mode | How to use |
+| --- | --- |
+| Direct insertion | Tap Right Command to start dictation. Tap again to stop and insert the text at the original cursor. |
+| Review before insertion | Hold Right Command while speaking. Release to review, edit the text or choose alternative spellings, then tap Right Command to insert or click × to discard. |
+
+Customize the shortcut, key behavior, and automatic insertion. In messaging apps, PhraseFlow fills the draft without sending it. You can also revise a finalized passage: PhraseFlow attempts to replace text in the original field only when the original location and passage can be verified; otherwise, it updates only its own finalized text.
+
+### Four text refinement modes
+
+Turn speech into writing while keeping control over how much the wording changes.
+
+| Mode | Purpose |
+| --- | --- |
+| Verbatim | Preserve the original words, fillers, repetitions, and self-corrections. |
+| Light cleanup | Remove hesitations and unintended repetition for smoother prose. |
+| Concise speech | Further remove redundant conversational phrases. |
+| Structured lists | Refine speech and organize spoken steps or points into paragraphs. |
+
+Context-aware vocabulary correction can be disabled independently of text refinement.
+
+### Enhanced recognition and history review
+
+With audio retention enabled, replay current or past recordings and run enhanced recognition. Deeper decoding and acoustic evidence help recheck a passage without dictating it again.
+
+Edit transcripts, choose alternative spellings, and undo corrections in History. Red strikethroughs and green additions show exactly what changed before you save. Eligible corrections can also contribute to dictation memory.
+
+<img src="docs/history-review.png" width="720" alt="Transcript review with highlighted deletions and additions">
+
+### Customizable floating window
+
+Preview and adjust the palette, gradient, material, transparency, width, font size, corner radius, and screen position. Customize the waveform, glow, animated edge, revision marks, and how long finalized text remains visible.
+
+### Five local recognition models
+
+The balanced model is bundled. Download other models as needed and switch according to latency, sentence length, recognition requirements, and device performance.
+
+| Model | Characteristics |
+| --- | --- |
+| Balanced dictation | Bundled bilingual model balancing responsiveness and recognition. |
+| Fast dictation | Bilingual model prioritizing responsiveness. |
+| Long-utterance dictation | Bilingual model that processes longer speech segments before displaying text. |
+| Full-precision bilingual dictation | Full-precision Chinese and English model with higher memory usage. |
+| Large Mandarin model | Zipformer XL for Mandarin; more computationally demanding and not intended for mixed Chinese-English speech. |
+
+<img src="docs/models.png" width="670" alt="Local recognition model management">
 
 ## Installation
 
@@ -33,69 +96,29 @@ Requires macOS 14 or later. Supports both Apple silicon and Intel Macs. A biling
 
 When upgrading, quit the running app before replacing it in Applications.
 
-You can also ask your coding agent to download and install PhraseFlow from https://github.com/BurntRoses/PhraseFlow.
+You can also give your coding agent the following instruction:
 
-## Dictation
+```text
+Download and install PhraseFlow for Mac from https://github.com/BurntRoses/PhraseFlow.
+```
 
-Right Command (⌘) is the default shortcut.
+## System permissions and updates
 
-| Mode | How to use |
-| --- | --- |
-| Direct insertion | Tap Right Command to start recording. Tap it again to stop and insert the text. |
-| Review before insertion | Hold Right Command while speaking and release it to review the draft. Edit the text if needed, then tap Right Command to insert it, or click × to discard it. |
+On first launch, grant Microphone (record speech), Accessibility (insert text in other apps), and Input Monitoring (detect the global shortcut). The practice field in onboarding does not record audio or insert text into other apps.
 
-### Text refinement
-
-Choose a processing mode that fits what you are writing:
-
-| Mode | Purpose |
-| --- | --- |
-| Verbatim | Preserve the original wording and tone. |
-| Light cleanup | Remove hesitations and unnecessary repetition. |
-| Concise speech | Trim redundant conversational phrases. |
-| Structured lists | Organize spoken instructions or ideas into points. |
-
-PhraseFlow uses context and vocabulary to help resolve homophones, names and technical terms. Where multiple spellings are plausible, you can choose the intended one. Spelled-out abbreviations such as `P D F` are combined into `PDF`.
-
-### History and vocabulary
-
-If audio retention is enabled, you can run enhanced recognition on a previous recording. Edit a transcript in History to compare deletions and additions before saving your changes.
-
-<img src="docs/history-review.png" width="720" alt="Transcript review with highlighted deletions and additions">
-
-Add personal vocabulary manually or import a TXT file. Built-in vocabulary covers everyday life and travel, science and technology, and the humanities and society.
-
-## Settings
-
-### Permissions and history
-
-PhraseFlow requests three macOS permissions:
-
-- **Microphone:** Records speech for recognition.
-- **Accessibility:** Inserts text into other applications.
-- **Input Monitoring:** Detects the global dictation shortcut.
-
-If macOS asks you to quit and reopen the app, follow the prompt. If Accessibility or Input Monitoring stops working after an update, use the option to request permissions again in the update notes or in Settings.
+If macOS asks you to quit and reopen the app, follow the prompt. If Accessibility or Input Monitoring stops working after an update, use the option to request permissions again in the update notes or under Settings → Permissions and History. There is no need to remove the old entry manually.
 
 <img src="docs/update-permissions.png" width="720" alt="Permissions and history settings">
 
-Transcript and audio retention can be enabled or disabled separately.
-
-### Recognition models
-
-The installer includes the balanced dictation model. Other models are available as optional downloads in Settings.
-
-<img src="docs/models.png" width="670" alt="Local speech recognition models">
-
-### About and updates
-
-Check for updates, visit the project repository, or share the project from Settings → About.
+Check for updates, visit the repository, or share the project from Settings → About.
 
 <img src="docs/about.png" width="720" alt="About and software update settings">
 
-## Privacy and source code
+## Local processing and privacy
 
-Speech recognition runs locally on your Mac. Recordings, transcripts and personal vocabulary remain on your device. Dictation does not require an internet connection; downloading additional models and checking for updates do.
+PhraseFlow uses sherpa-onnx to recognize speech on your Mac. Text refinement, personal vocabulary, and dictation memory are also processed locally. Daily dictation works without an internet connection or a cloud speech recognition account. Network access is needed for tasks such as model downloads and update checks.
+
+Transcript and audio retention can be configured independently, including retention limits. Long recordings are saved in sections; optionally shorten extended silence in saved recordings while recognition continues to use the complete audio. You remain in control of your vocabulary and learned corrections.
 
 The source code is publicly available for inspection and local builds.
 
