@@ -205,10 +205,10 @@ struct UpdatePane: View {
   private func size(_ n:UInt64)->String { ByteCountFormatter.string(fromByteCount:Int64(clamping:n),countStyle:.file) }
   var body:some View {
     Surface(inset:Layout.inset,spacing:12) {
-      HStack(spacing:12) {
-        BrandBadge(size:48).overlay(alignment:.topTrailing){UpdateDot(updates:updates)}
-        VStack(alignment:.leading,spacing:4) { PanelTitle(title:"如流 · PhraseFlow"); Text("已安装 \(AppUpdates.installed.label)").font(.callout).foregroundStyle(.secondary) }
+      HStack {
+        PanelTitle(title:"软件更新")
         Spacer()
+        Text("当前版本 " + AppUpdates.installed.label).font(.callout).foregroundStyle(.secondary)
       }
       if let offer=updates.offer {
         Divider()

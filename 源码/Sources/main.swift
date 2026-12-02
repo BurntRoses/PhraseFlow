@@ -155,7 +155,7 @@ import UniformTypeIdentifiers
   @objc func copyLast() { if !desk.recordingBusy && !desk.editing && !desk.awaitingReview { _=desk.copyCurrent() } }
   @objc func history() { open(.history) }
   @objc func words() { open(.terms) }
-  @objc func updatesPage() { desk.settingsSection = .updates; open(.settings) }
+  @objc func updatesPage() { desk.settingsSection = .about; open(.settings) }
   @objc func settings() { open(.settings) }
   @objc func mode(_ i: NSMenuItem) {
     if let s = i.representedObject as? String, let l = EditLevel(rawValue: s) {
@@ -232,7 +232,7 @@ import UniformTypeIdentifiers
     if showHighlights { page = .highlights }
     else if updates.stage == .found, updates.announceOffer, let offer=updates.offer {
       guard desk.permissionVisit == nil else {return}
-      guard !(desk.page == .settings && desk.settingsSection == .updates) else {updates.announceOffer=false;return}
+      guard !(desk.page == .settings && desk.settingsSection == .about) else {updates.announceOffer=false;return}
       page = .offer(offer,updates.installTitle);updates.announceOffer=false
     } else {return}
     let sheet=NSWindow(contentRect:NSRect(x:0,y:0,width:444,height:240),styleMask:[.titled],backing:.buffered,defer:false)

@@ -5,7 +5,7 @@ enum SettingsSection: String, CaseIterable {
   case capsule = "悬浮窗"
   case model = "模型"
   case privacy = "权限与记录"
-  case updates = "更新"
+  case about = "关于"
 }
 
 struct SettingsPane: View {
@@ -21,7 +21,8 @@ struct SettingsPane: View {
           switch section {
           case .dictate: dictate(wide: geo.size.width >= 510)
           case .capsule: EmptyView()
-          case .updates:
+          case .about:
+            AboutProjectCard()
             UpdatePane(d:d, updates:d.updates)
             UninstallRow(d:d,updates:d.updates,models:d.models)
           case .model: ModelPane(d:d, shelf:d.models)
