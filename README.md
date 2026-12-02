@@ -2,71 +2,129 @@
 
 # 如流 · PhraseFlow
 
-Mac 上的离线中英文听写。点进输入框，用右 ⌘ 说话。可以说完直接输入，也可以先在悬浮窗改几个字，再写回原处。
+简体中文 · [English](README.en.md)
 
-**[下载 Mac 版 · 1.1.8（DMG）](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.8/PhraseFlow.dmg)**　·　[版本说明](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.8)　·　[English](#english)
+**为 Mac 打造的离线语音输入工具。**
 
-**复制给 Agent：**
-```text
-帮我从 https://github.com/BurntRoses/PhraseFlow 下载并安装 Mac 版「如流」。
+按下右 ⌘，将口述内容转为文字。你可以直接输入，也可以在悬浮窗中审阅、修改，再将定稿写入原来的输入框。
+
+[**下载 Mac 版（DMG）**](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.8/PhraseFlow.dmg) · [版本说明](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.8) · [全部版本](https://github.com/BurntRoses/PhraseFlow/releases)
+
+支持 macOS 14 及以上版本，兼容 Apple 芯片与 Intel 芯片的 Mac。安装包内置中英文识别模型，安装后即可离线听写。
+
+<img src="docs/frost.png" width="472" alt="如流语音听写悬浮窗">
+
+## 主要功能
+
+- **离线听写**：在本机完成中英文语音识别，无需将语音上传至云端。
+- **全局快捷键**：在其他应用的输入框中按下右 ⌘ 即可开始听写。聊天时只填入文字，不自动发送消息。
+- **定稿审阅**：在悬浮窗中修改识别结果、选择候选词，确认后再输入。
+- **文本整理**：提供原样记录、轻度整理、精简口语和分点整理四种方式。
+- **个人词库**：添加姓名、专业术语，批量导入词条，记住已确认的用词修正。
+- **历史记录**：回看、编辑历史文本，并对已保存的录音进行增强识别。
+- **识别模型**：按需下载其他语音识别模型，安装后均可离线使用。
+
+## 下载与安装
+
+1. 下载上方的 DMG 安装包。
+2. 打开安装包，将「如流」拖入「应用程序」文件夹。
+3. 推出磁盘镜像，在「应用程序」中打开如流。
+4. 根据首次使用引导授予所需权限。
+
+更新版本时，请先退出正在运行的如流，再将新版本拖入「应用程序」，选择「替换」。
+
+你也可以将项目地址交给你的智能助手，请它协助下载安装：https://github.com/BurntRoses/PhraseFlow。
+
+## 语音输入
+
+如流默认使用键盘右侧的 Command（⌘）键控制听写。
+
+| 输入方式 | 操作 |
+| --- | --- |
+| 直接输入 | 短按右 ⌘ 开始听写，再短按一次结束，文字自动写入当前输入框。 |
+| 审阅后输入 | 按住右 ⌘ 说话，松开后进入审阅。修改文字后，短按右 ⌘ 确认输入，或点击 × 放弃本次听写。 |
+
+### 文本整理
+
+根据写作场景选择合适的整理方式：
+
+| 整理方式 | 适用场景 |
+| --- | --- |
+| 原样记录 | 保留原话及表达习惯。 |
+| 轻度整理 | 减少口语停顿和不必要的重复。 |
+| 精简口语 | 删减冗余的口头表达，使文字更简洁。 |
+| 分点整理 | 将口述的步骤或想法整理为条目。 |
+
+如流结合上下文与词库辅助识别同音词、人名及专业术语。遇到存在歧义的词语，可以直接选择候选写法；悬浮窗标明「仅改定稿」时，修改仅作用于当前定稿。逐个念出的英文字母也可合并为缩写，例如将 `P D F` 写作 `PDF`。
+
+### 历史记录与个人词库
+
+如果开启了录音保存，可以对历史录音进行增强识别。历史文本支持直接编辑，并通过红色删除线和绿色新增文字呈现修改前后的差异，确认后即可保存。
+
+<img src="docs/history-review.png" width="720" alt="历史文本审阅与修改对照">
+
+个人词库支持手动添加词条、从 TXT 文件批量导入，以及记住已确认的用词修正。内置词库涵盖生活与出行、科学与技术、人文与社会等领域。屏蔽词用于降低相应词语被误识别的概率，不会直接删除正文中的词语。
+
+## 应用设置
+
+### 权限与记录
+
+首次使用需要授予以下三项系统权限：
+
+- **麦克风**：采集语音，完成听写。
+- **辅助功能**：将识别结果写入其他应用的输入框。
+- **输入监控**：识别全局听写快捷键。
+
+若 macOS 提示退出并重新打开应用，按提示操作即可。首次使用引导中的练习输入框不会录音，也不会向其他应用写入文字。
+
+更新后，若辅助功能或输入监控权限失效，可在更新说明中点击「重新请求权限」，也可进入「设置 → 权限与记录」重新授权，无需手动删除旧版权限记录。
+
+<img src="docs/update-permissions.png" width="720" alt="权限与记录设置">
+
+文字记录和录音记录可分别开启或关闭。
+
+### 识别模型
+
+安装包已内置「均衡听写」模型，无需额外下载。其他模型可在「设置 → 模型」中按需下载。
+
+<img src="docs/models.png" width="670" alt="本地语音识别模型管理">
+
+### 关于与更新
+
+在「设置 → 关于」中，可以检查软件更新、访问项目主页或分享项目。
+
+<img src="docs/about.png" width="720" alt="关于与软件更新界面">
+
+## 隐私与源码
+
+如流的语音识别在本机完成，录音、听写文本和个人词库均保存在本地，无需上传至云端。日常听写不依赖网络，仅在下载模型、检查更新等操作时需要联网。
+
+项目源码公开，欢迎查阅、审计或自行构建。
+
+[项目源码](源码/) · [构建脚本](源码/构建.command) · [第三方许可](源码/Resources/Licenses)
+
+## macOS 提示应用无法打开
+
+如流目前尚未经过 Apple 公证。首次打开时，macOS 的安全机制（Gatekeeper）可能拦截应用，并提示 **“如流已损坏，无法打开”** 或 **“无法验证开发者”**。这类提示可能与应用的签名、公证或下载隔离状态有关，并不意味着应用一定已经损坏。
+
+如流公开源码，语音识别与个人数据处理均在本机完成。请通过本项目的 GitHub Releases 下载官方发布版本，确认来源可信后，可选择以下任一方式打开应用。
+
+**方式一：通过系统设置允许打开（推荐）**
+
+1. 在「应用程序」中尝试打开如流，关闭系统提示。
+2. 打开「系统设置 → 隐私与安全性」。
+3. 在「安全性」区域找到如流的拦截提示，如有「仍要打开」选项，点击并确认即可。
+
+**方式二：通过终端解除下载隔离**
+
+若系统设置中没有「仍要打开」选项，且已确认安装包来自本项目的官方发布页面，可打开 Mac 自带的「终端」，输入以下命令并按回车：
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/如流.app"
 ```
 
-**手动安装：** 打开 DMG，把「如流」拖到旁边的「Applications（应用程序）」。推出镜像，从「应用程序」打开如流。已有旧版时，先退出如流，拖入后选「替换」。
+执行后，重新打开如流即可。该命令仅移除如流应用的下载隔离属性，不会关闭 macOS 的全局安全保护。请确保应用已安装在「应用程序」文件夹中，且未更改应用名称。
 
-适用于 macOS 14 及以上，支持 Apple 芯片和 Intel Mac。安装包内含「均衡听写」模型。
+若仍提示应用损坏，请重新下载官方安装包；若系统明确提示检测到恶意软件，请勿绕过警告。
 
-<img src="docs/frost.png" width="472" alt="两行听写悬浮窗：状态旁的箭头指向备忘录，同一行显示再按结束、计时、复制和停止">
-
-## 用右 ⌘ 听写
-
-| 想怎么写 | 默认按法 |
-| --- | --- |
-| 直接输入 | 短按右 ⌘ 开始，再短按一次结束，文字写入当前输入框。 |
-| 先看再输入 | 按住右 ⌘ 说话，松开审阅。点文字可改，再短按右 ⌘ 确认；点 × 放弃这段。 |
-
-## 改一个词，不必重说一句
-
-想保留口吻，选「原样记录」；只想去掉卡顿和重复，选「轻度整理」。想删去套话，选「精简口语」；口述步骤时，可选「分点整理」。
-
-- **同音词和专名**：如流参考上下文和个人词库校对写法；有歧义时，保留候选让你选。点一个候选就替换，也可以一次选几处。浮窗显示「仅改定稿」时，只改如流里的文字。逐个念的 `P D F` 会写作 `PDF`。
-- **回听和审阅**：保存了录音，就能用「增强识别」重新听这一段。点历史正文也能改，红色划去原字，绿色标出新字，点「保存修改」才生效。
-- **个人词库**：可以添加姓名、从 TXT 导入术语，也可以让如流记住你确认过的改词。内置词库分为生活与出行、科学与技术、人文与社会。屏蔽词只降低误判机会，不会从正文里删词。
-
-<img src="docs/history-review.png" width="720" alt="历史审阅示例：把周四改成周五，正文下方显示红删绿增对照，右下角可以保存或取消">
-
-在「设置 → 关于」可以检查更新、访问 GitHub，或一键复制项目链接分享给朋友。
-
-## 首次使用
-
-1. 跟随引导开启**麦克风**（录音）、**辅助功能**（写入其他应用）和**输入监控**（识别右 ⌘）。若 macOS 提示「退出并重新打开」，点它即可回到刚才的权限页。引导里有练习输入框，不录音，也不会往其他应用写字。
-2. 更新后若辅助功能或输入监控没有生效，在更新说明中点「重新请求权限」，再按 macOS 提示允许。不必去系统设置手动删除旧版；也可以稍后在「设置 → 权限与记录」操作。
-3. 文字、录音、词库都留在本机。文字和录音可以分别选择是否保存；更多模型在「设置 → 模型」按需下载，安装后同样离线使用。
-
-**首次打开：** 1.1.8 候选版尚未经过 Apple 公证。如遇「无法验证开发者」提示，可查看 [Apple 的打开说明](https://support.apple.com/zh-cn/102445)。
-
-<details>
-<summary>查看设置界面</summary>
-
-**设置 → 权限与记录**
-
-<img src="docs/update-permissions.png" width="720" alt="更新后的权限页：麦克风已允许，辅助功能和输入监控可一起重新请求">
-
-**设置 → 模型**
-
-<img src="docs/models.png" width="670" alt="本地识别模型列表：均衡听写使用中，其余四款分别标明下载大小">
-
-**设置 → 关于**
-
-<img src="docs/about.png" width="720" alt="关于页面：项目主页、复制链接、分享与软件更新">
-
-</details>
-
-## English
-
-**PhraseFlow is offline Chinese and English dictation for Mac.** Click a text field, tap **Right Command**, speak, then tap again to insert. To review first, hold the key while speaking and release it to edit the floating draft. Tap once more to insert, or click **×** to discard. In a chat, PhraseFlow fills the draft without sending it.
-
-Add names to your vocabulary, choose between alternate spellings, or recheck a passage against its saved audio. The built-in bilingual model works on first launch. Extra models are optional; recordings, transcripts and vocabulary stay on your Mac.
-
-[Download 1.1.8 for Mac](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.8/PhraseFlow.dmg) · [Release notes](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.8). Open the DMG, drag **如流** onto **Applications** beside it, eject the image, then open the installed app. Open Settings → About (关于) to check for updates, copy the project link, or share it. If Accessibility or Input Monitoring stops working after an update, choose **重新请求权限** in the update notes and approve the macOS requests. There is no need to remove the old entry by hand. Requires macOS 14 or later on Apple silicon or Intel. The interface is in Simplified Chinese. This pre-release is not notarized by Apple; see [Apple’s guide to first-launch alerts](https://support.apple.com/en-us/102445).
-
-[构建脚本 / Build script](源码/构建.command) · [第三方许可 / Third-party notices](源码/Resources/Licenses)
+[Apple 官方说明：在 Mac 上安全地打开 App](https://support.apple.com/zh-cn/102445)
