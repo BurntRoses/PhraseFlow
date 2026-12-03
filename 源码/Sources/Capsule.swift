@@ -713,7 +713,7 @@ final class CapsuleController {
     guard let chosen else { return }
     let limits=space.bounds(on:chosen,owner:desk.presentationOwner,nativeFullScreen:desk.fullScreenDisplay),area=limits.area
     // Normal overlays stay above fullscreen content. A key editor must leave room for the system candidate window.
-    let level=desk.panelEditing ? NSWindow.Level.floating : limits.level
+    let level=desk.panelEditing ? limits.editingLevel : limits.level
     let levelChanged=panel.level != level
     if levelChanged {panel.level=level}
     panel.screenLimits=limits
@@ -757,10 +757,9 @@ final class CapsuleController {
     }
     // A background process may not run an AppKit fade on its first frame in another Space.
     if !was || reverseFade || fresh {panel.alphaValue=1}
-    if !desk.panelEditing {
-      if raise && was && !panel.isOnActiveSpace && !panel.isKeyWindow {panel.orderOut(nil)}
-      if !was || raise || fresh || levelChanged || !panel.isOnActiveSpace {panel.orderFrontRegardless()}
-    } else if !was {panel.orderFront(nil)}
+    if !desk.panelEditing && raise && was && !panel.isOnActiveSpace && !panel.isKeyWindow {panel.orderOut(nil)}
+    // Re-order after a level change, including the drop when entering edit mode.
+    if !was || raise || fresh || levelChanged || !panel.isOnActiveSpace {panel.orderFrontRegardless()}
     if fresh {checkPresentation(desk.capsuleTextID)}
     if reverseFade {
       NSAnimationContext.runAnimationGroup { ctx in

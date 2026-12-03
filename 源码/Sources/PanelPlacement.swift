@@ -43,9 +43,9 @@ final class PanelSpace {
     let level=NSWindow.Level(rawValue:max((full ? NSWindow.Level.popUpMenu : .statusBar).rawValue,foregroundLevel+1))
     if !full {return PanelBounds(area:screen.visibleFrame,full:false,level:level)}
     let area=CGRect(x:f.minX+inset.left,y:f.minY+inset.bottom,width:f.width-inset.left-inset.right,height:f.height-inset.bottom)
-    // A presentation can be a raised window even when the app has no level-zero window.
-    // Only follow the foreground app's full-height surface, never system or lock-screen windows.
-    return PanelBounds(area:area,full:true,level:level,camera:inset.top,wings:[screen.auxiliaryTopLeftArea,screen.auxiliaryTopRightArea].compactMap{$0})
+    // Keep the editor as low as possible for IME candidates, but above the presentation.
+    let editingLevel=NSWindow.Level(rawValue:max(NSWindow.Level.floating.rawValue,foregroundLevel+1))
+    return PanelBounds(area:area,full:true,level:level,editingLevel:editingLevel,camera:inset.top,wings:[screen.auxiliaryTopLeftArea,screen.auxiliaryTopRightArea].compactMap{$0})
   }
   static func coversDisplay(_ display:CGRect,strip:CGFloat,windows:[CGRect])->Bool {
     let fullHeight=windows.filter { w in abs(w.maxY-display.maxY)<=2 && w.minY>=display.minY-2 && w.minY<=display.minY+strip+2 && w.width>=display.width*0.15 }
@@ -66,6 +66,7 @@ final class PanelSpace {
 struct PanelBounds {
   let area:CGRect, full:Bool
   var level:NSWindow.Level = .statusBar
+  var editingLevel:NSWindow.Level = .floating
   var camera:CGFloat=0, wings:[CGRect]=[]
   private var usable:CGRect {full ? area : area.insetBy(dx:min(6,area.width/4),dy:min(6,area.height/4))}
   func fitted(_ origin:CGPoint,size:CGSize)->CGRect {
