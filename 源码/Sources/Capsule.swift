@@ -612,7 +612,7 @@ final class CapsuleController {
     guard let a=dragAnchor else {return};dragAnchor=nil
     desk.options.appearance.anchors[a.key]=a.value
   }
-  deinit {for (center,token) in observers {center.removeObserver(token)}}
+  deinit {presentationMonitor?.invalidate(); for (center,token) in observers {center.removeObserver(token)}}
   init(_ d: Desk) {
     desk = d
     panel = FloatPanel(
@@ -664,19 +664,25 @@ final class CapsuleController {
   }
   private var restack:DispatchWorkItem?
   private var firstOrder:UUID?
-  private var checks:[DispatchWorkItem]=[]
-  private func checkPresentation(_ token:UUID) {
-    for check in checks {check.cancel()};checks=[]
-    // The first order can precede WindowServer's Space handoff. This also covers starting
-    // *after* another app is already full screen, when no Space notification will arrive.
-    for delay in [0.12,0.55,1.05] {
-      let check=DispatchWorkItem { [weak self] in
-        guard let self,self.firstOrder==token,!self.panel.isKeyWindow else {return}
-        self.space.invalidate();self.sync(raise:true)
-      };checks.append(check);DispatchQueue.main.asyncAfter(deadline:.now()+delay,execute:check)
+  private var presentationMonitor: Timer?
+  private func startPresentationMonitor() {
+    guard presentationMonitor == nil else { return }
+    // A borderless full-screen surface can change level without a Space or activation
+    // notification. Only monitor while the capsule is in use, using the shared window sample.
+    let timer = Timer(timeInterval: 0.75, repeats: true) { [weak self] _ in
+      guard let self, let screen = self.panel.screen ?? self.space.foregroundDisplay() else { return }
+      let limits = self.space.bounds(on: screen, owner: self.desk.presentationOwner,
+                                     nativeFullScreen: self.desk.fullScreenDisplay)
+      let missing = self.space.isMissingFromScreen(self.panel)
+      if missing || !self.panel.isOnActiveSpace || limits != self.panel.screenLimits {
+        self.sync(raise: true, reattach: missing)
+      }
     }
+    timer.tolerance = 0.08
+    presentationMonitor = timer
+    RunLoop.main.add(timer, forMode: .common)
   }
-  func sync(raise:Bool=false) {
+  func sync(raise:Bool=false, reattach:Bool=false) {
     if panel.acceptsEditor && !desk.panelEditing && panel.isKeyWindow {
       // Ordering out releases the nonactivating panel’s keyboard claim without activating a different app.
       panel.makeFirstResponder(nil); panel.orderOut(nil)
@@ -691,7 +697,8 @@ final class CapsuleController {
     }
     let motion = desk.options.appearance.animate && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     if (desk.phase == .idle && !desk.previewing) || (desk.phase == .result && desk.rehearing != nil && desk.capsuleReplay == nil) {
-      if firstOrder != nil {firstOrder=nil; for check in checks {check.cancel()};checks=[]}
+      firstOrder=nil
+      presentationMonitor?.invalidate();presentationMonitor=nil
       if panel.isVisible && !fadingOut {
         fadingOut=true;visibleToken+=1;let token=visibleToken
         NSAnimationContext.runAnimationGroup { ctx in
@@ -757,10 +764,10 @@ final class CapsuleController {
     }
     // A background process may not run an AppKit fade on its first frame in another Space.
     if !was || reverseFade || fresh {panel.alphaValue=1}
-    if !desk.panelEditing && raise && was && !panel.isOnActiveSpace && !panel.isKeyWindow {panel.orderOut(nil)}
+    if raise && was && (reattach || !panel.isOnActiveSpace) && !panel.isKeyWindow {panel.orderOut(nil)}
     // Re-order after a level change, including the drop when entering edit mode.
     if !was || raise || fresh || levelChanged || !panel.isOnActiveSpace {panel.orderFrontRegardless()}
-    if fresh {checkPresentation(desk.capsuleTextID)}
+    startPresentationMonitor()
     if reverseFade {
       NSAnimationContext.runAnimationGroup { ctx in
         ctx.duration = motion ? 0.15 : 0

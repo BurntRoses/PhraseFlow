@@ -4,11 +4,26 @@ import AppKit
 final class PanelSpace {
   private struct Layer { let frame:CGRect, level:Int, owner:pid_t }
   private var sampled = -Double.infinity, sampledOwner:pid_t?, layers:[Layer]=[]
+  private var onscreenPanelIDs: Set<Int>?
+  func isMissingFromScreen(_ panel: NSWindow) -> Bool {
+    onscreenPanelIDs?.contains(panel.windowNumber) == false
+  }
   func invalidate() { sampled = -.infinity }
   private func sample(owner:pid_t?=nil) {
-    let now=ProcessInfo.processInfo.systemUptime, front=owner ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
+    let now=ProcessInfo.processInfo.systemUptime
+    // A take can outlive its original app. Resolve the current presenter separately
+    // from the recipient that will eventually receive the dictated text.
+    let active=NSWorkspace.shared.frontmostApplication
+    let front=active?.activationPolicy == .regular && active?.processIdentifier != getpid()
+      ? active?.processIdentifier : owner ?? active?.processIdentifier
     guard now-sampled>0.7 || sampledOwner != front else {return}; sampled=now;sampledOwner=front
-    let rows=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [[String:Any]] ?? []
+    guard let rows=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [[String:Any]] else {
+      onscreenPanelIDs = nil; layers = []; return
+    }
+    onscreenPanelIDs = Set(rows.compactMap { row in
+      guard row[kCGWindowOwnerPID as String] as? pid_t == getpid() else {return nil}
+      return row[kCGWindowNumber as String] as? Int
+    })
     layers=rows.compactMap { r in
       guard let level=r[kCGWindowLayer as String] as? Int,let pid=r[kCGWindowOwnerPID as String] as? pid_t,pid != getpid(),
             level==0 || (pid==front && level>0 && level<NSWindow.Level.screenSaver.rawValue-1),
@@ -34,17 +49,17 @@ final class PanelSpace {
     let inset=screen.safeAreaInsets, strip=max(inset.top,f.maxY-screen.visibleFrame.maxY)
     let full=nativeFullScreen==f || Self.coversDisplay(display,strip:strip,windows:layers.map(\.frame)) ||
       (NSScreen.screens.count==1 && NSApp.currentSystemPresentationOptions.contains(.fullScreen))
-    // Match the captured app even while macOS temporarily reports the Dock as frontmost.
     // A title strip, letterboxing or a revealed Dock need not match the display pixel for pixel.
     let foregroundLevel=layers.filter { layer in
       let overlap=layer.frame.intersection(display)
       return layer.owner==sampledOwner && overlap.width>=display.width*0.36 && overlap.height>=display.height*0.72
     }.map(\.level).max() ?? 0
     let level=NSWindow.Level(rawValue:max((full ? NSWindow.Level.popUpMenu : .statusBar).rawValue,foregroundLevel+1))
-    if !full {return PanelBounds(area:screen.visibleFrame,full:false,level:level)}
-    let area=CGRect(x:f.minX+inset.left,y:f.minY+inset.bottom,width:f.width-inset.left-inset.right,height:f.height-inset.bottom)
-    // Keep the editor as low as possible for IME candidates, but above the presentation.
+    // A raised presentation may leave menu bar or Dock space. Keep IME candidates
+    // reachable by using the lowest editing level above that surface in either layout.
     let editingLevel=NSWindow.Level(rawValue:max(NSWindow.Level.floating.rawValue,foregroundLevel+1))
+    if !full {return PanelBounds(area:screen.visibleFrame,full:false,level:level,editingLevel:editingLevel)}
+    let area=CGRect(x:f.minX+inset.left,y:f.minY+inset.bottom,width:f.width-inset.left-inset.right,height:f.height-inset.bottom)
     return PanelBounds(area:area,full:true,level:level,editingLevel:editingLevel,camera:inset.top,wings:[screen.auxiliaryTopLeftArea,screen.auxiliaryTopRightArea].compactMap{$0})
   }
   static func coversDisplay(_ display:CGRect,strip:CGFloat,windows:[CGRect])->Bool {
@@ -63,7 +78,7 @@ final class PanelSpace {
   }
 }
 
-struct PanelBounds {
+struct PanelBounds: Equatable {
   let area:CGRect, full:Bool
   var level:NSWindow.Level = .statusBar
   var editingLevel:NSWindow.Level = .floating
