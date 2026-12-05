@@ -10,7 +10,7 @@ PhraseFlow brings Chinese and English voice typing to macOS. Start speaking at t
 
 From everyday messages and emails to work documents, academic writing, and coding assistance, recognition, text refinement, and personalized memory all run locally.
 
-[**Download for Mac (DMG)**](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.9/PhraseFlow.dmg) · [Release notes](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.9) · [All releases](https://github.com/BurntRoses/PhraseFlow/releases)
+[**Download for Mac (DMG)**](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.10/PhraseFlow.dmg) · [Release notes](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.10) · [All releases](https://github.com/BurntRoses/PhraseFlow/releases)
 
 Requires macOS 14 or later. Supports Apple silicon and Intel Macs. The bundled bilingual recognition model works offline immediately after installation.
 
@@ -48,6 +48,8 @@ Start dictating directly in a supported text field without switching to PhraseFl
 
 Customize the shortcut, key behavior, and automatic insertion. In messaging apps, PhraseFlow fills the draft without sending it. You can also revise a finalized passage: PhraseFlow attempts to replace text in the original field only when the original location and passage can be verified; otherwise, it updates only its own finalized text.
 
+After a window switch, PhraseFlow checks the original window, field and selection. Supported native editors can receive text in the background. Supported web editors require returning to the original window. If the target cannot be verified, the draft stays in PhraseFlow.
+
 ### Four text refinement modes
 
 Turn speech into writing while keeping control over how much the wording changes.
@@ -57,13 +59,15 @@ Turn speech into writing while keeping control over how much the wording changes
 | Verbatim | Preserve the original words, fillers, repetitions, and self-corrections. |
 | Light cleanup | Remove hesitations and unintended repetition for smoother prose. |
 | Concise speech | Further remove redundant conversational phrases. |
-| Structured lists | Refine speech and organize spoken steps or points into paragraphs. |
+| Structured lists | Number spoken steps or format several complete statements as a list. |
 
 Context-aware vocabulary correction can be disabled independently of text refinement.
 
 ### Enhanced recognition and history review
 
 With audio retention enabled, replay current or past recordings and run enhanced recognition. Deeper decoding and acoustic evidence help recheck a passage without dictating it again.
+
+Choose a refinement level per history entry. Reformat saved text or regenerate it from retained audio, then compare and save the result. New entries retain the text before formatting. Older entries start from the text they still hold.
 
 Edit transcripts, choose alternative spellings, and undo corrections in History. Red strikethroughs and green additions show exactly what changed before you save. Eligible corrections can also contribute to dictation memory.
 

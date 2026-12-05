@@ -330,7 +330,7 @@ import UniformTypeIdentifiers
       d.interruptCapture { DispatchQueue.main.async { sender.reply(toApplicationShouldTerminate:true) } }
       return .terminateLater
     }
-    guard let d = desk, d.awaitingReview || (d.editing && d.draft != d.last) || (d.historyDraft.map{$0.original != $0.text} ?? false) || d.confirming else { return .terminateNow }
+    guard let d = desk, d.awaitingReview || (d.editing && d.draft != d.last) || (d.historyDraft?.changed == true) || d.confirming else { return .terminateNow }
     if d.confirming { return .terminateCancel }
     let a = NSAlert(); a.messageText = "放弃未确认的修改并退出？"; a.informativeText = "尚未确认的内容不会保存或输入。"; a.addButton(withTitle:"继续审阅"); a.addButton(withTitle:"放弃并退出")
     if a.runModal() == .alertFirstButtonReturn { open(d.historyDraft != nil ? .history : .dictate); return .terminateCancel }; return .terminateNow

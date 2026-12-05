@@ -221,8 +221,8 @@ final class SpeechStream {
     }
     if end.weak,let restored=TailEvidence.restored(raw,votes:votes) { return Ending(text: restored, added: restored.count - raw.count) }; return Ending(text: raw)
   }
-  func end() -> (raw: String, final: String, choices: [ReadingChoice]) {
-    guard total>0, audibleFrames>=480 else { return ("","",[]) }; voice_end(engine,stream,owner.flushSamples)
+  func end() -> (raw: String, final: String, choices: [ReadingChoice], source: String) {
+    guard total>0, audibleFrames>=480 else { return ("","",[],"") }; voice_end(engine,stream,owner.flushSamples)
     let first=text(), last=reviewedEnding(first)
     return composition.finish(last.text, pause: gap, heard: last.text == first ? nil : first, reread: replayShortWord)
   }
@@ -349,6 +349,7 @@ struct Heard {
   var audioError: Bool
   var final: String = ""
   var choices: [ReadingChoice] = []
+  var formattingSource: String?
   var lease: RecordingLease?
 }
 // One immutable vocabulary per selection, shared by successive recordings on the decode queue.
@@ -443,11 +444,11 @@ final class SessionAudio {
       }
       let transcript =
         cancel
-        ? (raw: "", final: "", choices: [ReadingChoice]())
-        : self.stream?.end() ?? (raw: "", final: "", choices: [ReadingChoice]())
+        ? (raw: "", final: "", choices: [ReadingChoice](), source: "")
+        : self.stream?.end() ?? (raw: "", final: "", choices: [ReadingChoice](), source: "")
       let raw = transcript.raw
       let closed = self.storage.end(id, discard:cancel || !Desk.hasWords(transcript.final))
-      let result = Heard(raw:raw, seconds:Double(self.count)/16000, audio:closed.url, audioError:closed.failed, final:transcript.final, choices:transcript.choices, lease:closed.lease)
+      let result = Heard(raw:raw, seconds:Double(self.count)/16000, audio:closed.url, audioError:closed.failed, final:transcript.final, choices:transcript.choices, formattingSource:transcript.source, lease:closed.lease)
       self.stream = nil
       self.key = nil
       DispatchQueue.main.async { done(result) }

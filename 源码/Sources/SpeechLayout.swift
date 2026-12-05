@@ -240,7 +240,7 @@ final class LiveComposition {
     return (ink + settled, String(painted.dropFirst(settled.count)))
   }
   func finish(_ raw: String, pause: Double, heard:String?=nil, reread: (() -> [String])? = nil) -> (
-    raw: String, final: String, choices: [ReadingChoice]
+    raw: String, final: String, choices: [ReadingChoice], source: String
   ) {
     var complete = parts
     if !raw.trimmed.isEmpty {
@@ -288,7 +288,7 @@ final class LiveComposition {
     for c in Transcript.personalChoices(in:final,index:index) where choices.count < 8 && !choices.contains(c) { choices.append(c) }
     return (
       original, final,
-      choices.filter { !shield.discourages($0.word) }
+      choices.filter { !shield.discourages($0.word) }, source
     )
   }
 }

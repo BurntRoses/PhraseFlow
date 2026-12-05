@@ -22,13 +22,13 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.1.9</string>
+	<string>1.1.10</string>
 	<key>CFBundleVersion</key>
-	<string>40</string>
+	<string>41</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>PhraseFlowReleaseNotes</key>
-	<string>修复全屏或最大化时听写悬浮窗被遮挡的问题，进入全屏后可直接听写和审阅。</string>
+	<string>加强精简口语和分点整理。历史记录可调整强度、重新整理文字或从录音重新生成。切换窗口后，支持的编辑器可将听写写回最初的输入框。</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>

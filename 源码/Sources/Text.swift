@@ -20,7 +20,7 @@ enum EditLevel: String, Codable, CaseIterable, Identifiable {
     case .literal: return "保留语气词、重复和改口。"
     case .natural: return "去掉卡顿和无意的重复。"
     case .concise: return "再去掉“我的意思就是说”这类套话。"
-    case .outline: return "精简口语，按说出的步骤或要点分段。"
+    case .outline: return "精简口语，把连续步骤或多句要点列成清单。"
     }
   }
 }
@@ -485,6 +485,8 @@ enum Transcript {
       s = s.replacing(#"(?i)(^|[.!?,;]\s+)(?:um+|uh+),\s+(?=[A-Za-z])"#, "$1")
       s = s.replacing(#"(?i)\b(I|we|the|this),\s+\1\b"#, "$1")
       s = s.replacing(#"(^|[，,。；！？\s])((?:我们|我想|这次|先把|请把))\2(?=[\p{Han}])"#, "$1$2")
+      s = s.replacing(#"(^|[，,。！？；、\s])(?:呃+|嗯+)[，,、 ]*(?=我们|我想|今天|明天|首先|接下来)"#, "$1")
+      s = s.replacing(#"(^|[，,。！？；、\s])(先把|我想|需要|这次|我们|请把)[，,、 ]*\2(?=\p{Han})"#, "$1$2")
       // An explicit self-correction must repeat the same kind of slot. Never infer a substitute for a name.
       let slots = [
         #"(?:星期|周)[一二三四五六日天]"#, #"(?:今天|明天|后天|昨天|前天)"#,
@@ -500,6 +502,12 @@ enum Transcript {
       s = s.replacing(#"(^|[，,。；;！？!?：:\n][ \t]*)(?:怎么说呢|这么说吧)[，,、：: ]+(?=\S)"#, "$1")
       s = s.replacing(
         #"(?i)(^|[.!?]\s+)(?:what I mean to say is|what I'm trying to say is),\s+(?=\S)"#, "$1")
+      // These wrappers contribute no instruction. Preserve uncertainty ("可能", "我觉得") and attribution.
+      s = s.replacing(#"(^|[，,。；！？：:\n][ \t]*)(?:这么讲吧|我这边想说的是|我想说的是|就是说嘛|我的意思是说|我的意思就是|怎么说呢)[，,、：: ]+(?=\S)"#, "$1")
+      s = s.replacing(#"(^|[，,。；！？：:\n][ \t]*)(?:然后呢|然后吧|就是说)[，,、 ]+(?=\S)"#, "$1")
+      s = s.replacing(#"(我觉得|我认为|我的建议是)[吧呢][，,、 ]+(?=\S)"#, "$1")
+      s = s.replacing(#"(我们|大家|我|你们)(?:这边)?的话[，,、 ]+(?=需要|可以|应该|准备|打算|不能|暂时|明天|今天)"#, "$1")
+      s = s.replacing(#"(?:去进行一个|进行一下|进行一个)(检查|核对|整理|确认|讨论|测试|汇总|统计)(?=[，。！？；\s]|$)"#, "$1")
       s = s.replacing(#"其实就是说[，,、 ]+"#, "其实，")
     }
     s =
@@ -530,7 +538,8 @@ enum Transcript {
   }
   private static func organize(_ input: String, final: Bool) -> String {
     // Number only an explicit sequence. Preserve the speaker's indices, even when numbers skip.
-    let marks = #"(?:^|[，,。；;！!？?：:\n]\s*)(首先|其次|然后|最后|第([一二两三四五六七八九十]+)(?:点|步|项)?)[，,、：:\s]+"#
+    let actions = "(?=把|将|请|核对|确认|检查|打印|提交|整理|通知|打开|关闭|联系|准备|发送|保存|完成|安排|导出|修改|发给|收集|统计|测试)"
+    let marks = #"(?:^|[，,。；;！!？?：:\n]\s*)(首先|其次|然后|最后|第([一二两三四五六七八九十]+)(?:点|步|项)?)(?:[，,、：:\s]+|"# + actions + ")"
     let ns = input as NSString
     let matches =
       (try? NSRegularExpression(pattern: marks))?.matches(
@@ -576,6 +585,21 @@ enum Transcript {
     if input.range(of: #"(?i)(?:^|[.!?]\s+)first(?:ly)?,\s"#, options: .regularExpression) != nil {
       return input.replacing(
         #"(?i)([.!?])\s+(?=(?:second(?:ly)?|third(?:ly)?|next|finally),\s)"#, "$1\n\n")
+    }
+    guard final else { return input }
+    // Implicit task sequences preserve their verbs and order, including the initial clause.
+    let steps = input.replacing(#"[，,；;][ \t]*(?=(?:然后|接着|最后|再)"# + actions + ")", "\n")
+    let topics = steps.replacing(#"[，,；;][ \t]*(?=另外(?:[，,、 ]|我们|需要|还有|我想)|还有一件事|接下来(?:要|请)|除此之外|另一方面|然后就是)"#, "\n")
+    if topics != input {
+      let rows = topics.components(separatedBy:"\n").map(\.trimmed).filter { !$0.isEmpty }
+      if rows.count >= 2 { return rows.map { "• " + $0 }.joined(separator:"\n") }
+    }
+    // Format a complete multi-sentence take even without spoken headings. Keep sentence
+    // punctuation, protected literals and the speaker's order; avoid splitting abbreviations.
+    let sentences = input.replacing(#"([。！？])[ \t]*(?=[\p{Han}\uE000A-Za-z])|([.!?])[ \t]+(?=[A-Z])"#,"$1$2\n")
+      .components(separatedBy:.newlines).map(\.trimmed).filter { !$0.isEmpty }
+    if sentences.count >= 3, sentences.allSatisfy({ $0.count >= 4 && !$0.hasPrefix("•") && $0.range(of:#"^\d+[.)]"#,options:.regularExpression) == nil }) {
+      return sentences.map { "• " + $0 }.joined(separator:"\n")
     }
     return input
   }

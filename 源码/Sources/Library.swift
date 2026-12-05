@@ -88,6 +88,7 @@ struct Record: Identifiable, Codable, Equatable {
   var audio: String?
   var seconds: Double
   var mode: EditLevel
+  var formattingSource: String? = nil
   var incompleteAudio: Bool? = nil
   var sectionCount: Int? = nil
   var conversation: UUID? = nil
@@ -183,11 +184,15 @@ final class Library {
     try put(next, "Corrections")
     memories = next
   }
-  func revise(_ id: UUID, text: String, choices: [ReadingChoice]? = nil) throws {
+  func revise(_ id: UUID, text: String, choices: [ReadingChoice]? = nil, mode: EditLevel? = nil, source: String? = nil) throws {
     guard let index = records.firstIndex(where: { $0.id == id }), records[index].text != nil else {
       return
     }
     var next = records
+    if let mode {
+      next[index].formattingSource = source ?? records[index].formattingSource ?? records[index].text
+      next[index].mode = mode
+    }
     next[index].text = text
     next[index].keepChoices(choices ?? records[index].choices ?? [])
     try commit(next, previous: records)
@@ -200,7 +205,7 @@ final class Library {
   }
   func record(
     _ text: String, audio: URL?, seconds: Double, options o: Options, id: UUID = UUID(),
-    conversation: UUID? = nil, incompleteAudio: Bool = false, choices: [ReadingChoice] = []
+    conversation: UUID? = nil, source: String? = nil, incompleteAudio: Bool = false, choices: [ReadingChoice] = []
   ) throws {
     if !o.keepAudio, let u=audio { try? fm.removeItem(at:u) }
     guard !text.trimmed.isEmpty && (o.keepText || (o.keepAudio && audio != nil)) else {
@@ -217,7 +222,7 @@ final class Library {
     }
     do {
       var record = Record(id: id, at: Date(), text: o.keepText ? text : nil, audio: filename, seconds: seconds,
-        mode: o.level, incompleteAudio: incompleteAudio ? true : nil, sectionCount: parts, conversation: o.keepText ? conversation : nil)
+        mode: o.level, formattingSource: o.keepText ? source : nil, incompleteAudio: incompleteAudio ? true : nil, sectionCount: parts, conversation: o.keepText ? conversation : nil)
       record.keepChoices(choices); try trim([record] + records)
     } catch {
       if !records.contains(where:{$0.id == id}), let u=audioURL(filename), let src=audio {
@@ -235,7 +240,7 @@ final class Library {
       if r.text != nil {
         nt += 1
         if nt > max(0, options.limitText) {
-          r.text = nil; r.choices = nil
+          r.text = nil; r.formattingSource = nil; r.choices = nil
           r.conversation = nil
         }
       }
@@ -262,7 +267,7 @@ final class Library {
       guard id == nil || id == row.id else { return row }
       var r = row
       if part != .audio {
-        r.text = nil; r.choices = nil
+        r.text = nil; r.formattingSource = nil; r.choices = nil
         r.conversation = nil
       }
       if part != .text { r.audio = nil }

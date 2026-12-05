@@ -118,7 +118,14 @@ final class Desk: ObservableObject {
   @Published var terms: [Term]
   @Published private(set) var policy: WordPolicy
   @Published var memories: [Term]
-  struct HistoryDraft { let id:UUID, original:String; var text:String }
+  struct HistoryDraft {
+    let id:UUID, original:String
+    var text:String
+    var level:EditLevel?
+    var source:String?
+    var choices:[ReadingChoice]?
+    var changed:Bool { text != original || level != nil }
+  }
   @Published var historyDraft: HistoryDraft?
   @Published var panelEditing = false
   @Published var editing = false
@@ -572,7 +579,7 @@ final class Desk: ObservableObject {
   // A click merely to read/select must not make the next dictation wait for an empty save.
   private func finishUnchangedEdit(leaving surface:Page?=nil) {
     if (NSApp?.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true {return}
-    if surface != .dictate, let h=historyDraft,h.text==h.original {historyDraft=nil}
+    if surface != .dictate, let h=historyDraft,!h.changed {historyDraft=nil}
     if surface != .history, editing,!awaitingReview,draft==last,(!panelEditing || surface==nil) {
       editing=false;panelEditing=false;onChange?();if phase == .result {hide(in:resultDwell)}
     }
@@ -808,7 +815,7 @@ final class Desk: ObservableObject {
     do {
       try lib.record(
         text, audio: entry.heard.audio, seconds: entry.heard.seconds, options: keep, id: entry.id,
-        conversation: group, incompleteAudio: entry.heard.audioError, choices: readingChoices.filter{$0.range(in:text) != nil})
+        conversation: group, source: entry.heard.formattingSource ?? entry.heard.raw, incompleteAudio: entry.heard.audioError, choices: readingChoices.filter{$0.range(in:text) != nil})
       rows = lib.records
       if keep.keepText && entry.options.collectFrequent {
         collect(text,id:entry.id,heard:entry.heard.raw,editedFrom:awaitingReview ? learningBase : nil)
@@ -955,11 +962,24 @@ final class Desk: ObservableObject {
     if let h=historyDraft {return h.id==row.id}
     if rehearing?.recordID == row.id {rehearing=nil}; historyDraft=HistoryDraft(id:row.id,original:text,text:text);return true
   }
+  func arrangeHistory(_ row: Record, level: EditLevel) {
+    guard canPickHistory(row.id), let current=rows.first(where:{$0.id==row.id}),
+          let text=current.text, startHistory(current) else { return }
+    let source=current.formattingSource ?? text
+    let words=options.proofWords ? BuiltinVocabulary.shared.selecting(policy) : .plain
+    let index=Transcript.WordIndex(options.proofWords ? terms.filter(policy.uses) : [])
+    let result=Transcript.render(source,level:level,index:index,vocabulary:words,final:true,decoderLayout:true)
+    historyDraft=HistoryDraft(id:row.id,original:text,text:result,level:level,source:source)
+  }
   @discardableResult func saveHistoryEdit() -> Bool {
     guard let h=historyDraft,!recordingBusy,!confirming else {return false}
     let text=h.text.trimmed
     guard !text.isEmpty, let row=rows.first(where:{$0.id==h.id}),row.text == h.original else {message="原记录已变化或正文为空，请核对后保存。";return false}
-    if text != h.original {
+    if let level=h.level {
+      guard setReading(text,id:h.id,inDraft:false,pool:h.choices ?? row.choices ?? [],from:.history,
+                       mode:level,source:h.source) else {return false}
+      readingTrail.removeAll { $0.id == h.id }
+    } else if text != h.original {
       guard setReading(text,id:h.id,inDraft:false,pool:row.choices ?? [],from:.history,manual:true) else {return false}
       rememberChange(h.original,text,record:h.id)
     }
@@ -1080,14 +1100,14 @@ final class Desk: ObservableObject {
     undoEvidence(e);_=readingTrail.popLast(); updateReplayNotice(id,"已撤销上次替换")
   }
   // Only a current dictation can revise its verified original passage; history and drafts stay local.
-  private func setReading(_ text: String, id: UUID, inDraft: Bool, pool: [ReadingChoice], from origin: Page, manual:Bool = false) -> Bool {
+  private func setReading(_ text: String, id: UUID, inDraft: Bool, pool: [ReadingChoice], from origin: Page, manual:Bool = false, mode:EditLevel?=nil, source:String?=nil) -> Bool {
     if inDraft {
       draft = text
       if awaitingReview { stable = text }
       readingChoices = pool.filter { $0.applying(to:text) != nil }
     } else {
       if let prior = rows.first(where: { $0.id == id })?.text {
-        do { try lib.revise(id, text: text, choices: pool.filter{$0.range(in:text) != nil}); rows = lib.records }
+        do { try lib.revise(id, text: text, choices: pool.filter{$0.range(in:text) != nil}, mode:mode, source:source); rows = lib.records }
         catch { message = "历史文字未能保存，定稿未变。"; return false }
         if options.collectFrequent { collect(text,id:id,editedFrom:manual ? prior : nil) }
       }
@@ -1322,7 +1342,7 @@ extension Desk {
     rehearing=nil
     if !awaitingReview && !editing { hide(in:options.appearance.hideDelay) }
   }
-  func rehear(_ selected: UUID? = nil, inCapsule requested: Bool = false) {
+  func rehear(_ selected: UUID? = nil, inCapsule requested: Bool = false, level:EditLevel?=nil) {
     guard !recordingBusy, !confirming, !panelEditing, (!editing || draft==learningBase), historyDraft == nil, let id=selected ?? latestReplayID else { return }
     let origin: Page = selected != nil || lastID == nil ? .history : .dictate
     let inCapsule=requested && origin == .dictate
@@ -1333,7 +1353,7 @@ extension Desk {
     let row=rows.first{$0.id==id}, entry=heldReview.flatMap{$0.id==id ? $0 : nil}
     let isDraft=origin == .dictate && (editing || awaitingReview)
     let base=origin == .history ? row?.text ?? "" : reviewText
-    let job=Rehearing(id:id,original:base,origin:origin,draft:isDraft,inCapsule:inCapsule)
+    let job=Rehearing(id:id,original:base,origin:origin,draft:isDraft,inCapsule:inCapsule,requestedLevel:level)
     let model=ReplayRequest.model(for: activeModel ?? options.model, installed:models.installed)
     stopAudio(); pending?.cancel(); showEdits=false
     if inCapsule {
@@ -1351,7 +1371,7 @@ extension Desk {
     let familiar=options.collectFrequent ? frequencies.hints(previous:context){self.admitsFrequent($0)} : []
     let hints=ConversationWindow.hints(previous:context,terms:active)+familiar
     let request=ReplayRequest(url:url,expectedSections:row?.sectionCount,model:model,directory:models.url(model),
-      level:entry?.options.level ?? row?.mode ?? runOptions.level,terms:active,learned:options.learning ? memories.filter{frequencies.allows($0.spelling)} : [],previous:context,hints:hints,
+      level:level ?? entry?.options.level ?? row?.mode ?? runOptions.level,terms:active,learned:options.learning ? memories.filter{frequencies.allows($0.spelling)} : [],previous:context,hints:hints,
       policy:policy,proof:options.proofWords,alternateDirectory:model == .bundled ? nil : models.url(.bundled),familiar:recognitionShelf)
     job.start(request){ [weak self,weak job] result in guard let job else {return}; self?.finishReplay(job,result) }
   }
@@ -1367,6 +1387,11 @@ extension Desk {
     let changed=result.text != r.original
     var pool=[ReadingChoice](); for c in result.choices where !pool.contains(c) && c.applying(to:result.text) != nil {pool.append(c)}
     if r.origin == .history && row?.text == nil { r.preview=result.text; r.previewChoices=pool; r.done("本次识别结果未保存"); return }
+    if let level=r.requestedLevel, r.origin == .history, let original=row?.text {
+      historyDraft=HistoryDraft(id:id,original:original,text:result.text,level:level,source:result.formattingSource,choices:pool)
+      rehearing=nil
+      return
+    }
     if changed {
       guard setReading(result.text,id:id,inDraft:r.forDraft,pool:pool,from:r.origin) else {r.fail("修改未保存，原稿不变。"); return}
       if r.forDraft {learningBase=result.text}

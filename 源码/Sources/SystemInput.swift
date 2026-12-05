@@ -680,7 +680,7 @@ struct InputTarget: ReviewRecipient {
     case .unavailable: return original
     }
   }
-  private static func inspectEditor(in pid: pid_t) -> Self {
+  private static func inspectEditor(in pid: pid_t, pinned: AXUIElement? = nil) -> Self {
     let ax = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(ax, 0.22)
     let granted=Access.insertText.granted
@@ -707,7 +707,7 @@ struct InputTarget: ReviewRecipient {
         if fallback==nil || (role != kAXWindowRole && role != kAXApplicationRole) {fallback=item}
       };return fallback
     }
-    let el=granted ? focusedElement() : nil
+    let el=granted ? (pinned ?? focusedElement()) : nil
     // Secure Event Input applies to the entire login session, not the focused field.
     // Inspect only metadata along the focus path before reading a caret, selection or text.
     // AppKit's canonical flag and the alternate spelling used by some editors are distinct.
@@ -749,7 +749,7 @@ struct InputTarget: ReviewRecipient {
     let field: Field
     if secure { field = .secure }
     else if complete, nonText { field = .nonText }
-    else if complete, let ownerWindow, let focusedWindow, !CFEqual(ownerWindow,focusedWindow) {field = .nonText}
+    else if pinned == nil, complete, let ownerWindow, let focusedWindow, !CFEqual(ownerWindow,focusedWindow) {field = .nonText}
     else if complete, editor != nil { field = .editor }
     else { field = .unknown }
     let input = field == .editor ? editor : nil
@@ -835,28 +835,56 @@ struct InputTarget: ReviewRecipient {
     // if the same field stayed untouched. Never use this after opening a review window.
     return live && fieldOnly && activity?.intact == true && (now.fieldOnly || now.range?.length==0)
   }
-  // A reviewed draft may return to its original app only on explicit confirmation. Recheck the same
-  // window, editable element and selection after activation; a changed target keeps the draft local.
+  // A native setter addresses the saved element directly and leaves the user's new
+  // window in front. Never synthesize a paste to a background window or unidentified chat.
+  private func pinnedEditor() -> Self? {
+    guard editable, !IsSecureEventInputEnabled(), Access.insertText.granted,
+          let element, let window,
+          let windows=Self.attr(AXUIElementCreateApplication(pid),kAXWindowsAttribute) as? [AXUIElement],
+          windows.contains(where:{ CFEqual($0,window) }) else {return nil}
+    let pinned=Self.inspectEditor(in:pid,pinned:element)
+    return sameEditor(as:pinned) ? pinned : nil
+  }
+  private func needsOriginalWindow() -> Bool {
+    guard editable else {return false}
+    if NSWorkspace.shared.frontmostApplication?.processIdentifier != pid {return true}
+    guard let window, let focused=Self.elementAttr(AXUIElementCreateApplication(pid),kAXFocusedWindowAttribute) else {return false}
+    return !CFEqual(window,focused)
+  }
+  private func returnToOriginal(_ text:String, complete:@escaping(InsertOutcome)->Void) {
+    guard let pinned=pinnedEditor(), sameCursor(as:pinned,live:false), let element, let window else {
+      complete(.moved); return
+    }
+    if !inWebEditor && Self.canSet(element,kAXSelectedTextAttribute) {
+      complete(write(text,live:false,pinnedNative:true));return
+    }
+    // Web editors need a foreground paste for DOM input events and undo. Raise only
+    // the original window, then verify the same field, document and selection anew.
+    guard let app=NSRunningApplication(processIdentifier:pid) else {complete(.moved);return}
+    let initialApp=NSWorkspace.shared.frontmostApplication?.processIdentifier
+    if initialApp == getpid() {NSApp.yieldActivation(to:app)}
+    if initialApp != pid && !app.activate(options:[]) {complete(.moved);return}
+    _ = AXUIElementPerformAction(window,kAXRaiseAction as CFString)
+    func attempt(_ remaining:Int) {
+      let front=NSWorkspace.shared.frontmostApplication?.processIdentifier
+      if front==pid, let now=Self.capture(expected:pid),sameCursor(as:now,live:false) {
+        complete(write(text,live:false,follow:false));return
+      }
+      guard remaining>0, front==nil || front==initialApp || front==pid else {complete(.moved);return}
+      DispatchQueue.main.asyncAfter(deadline:.now()+0.05){attempt(remaining-1)}
+    }
+    attempt(12)
+  }
   func insertReviewed(_ text: String, complete: @escaping (InsertOutcome) -> Void) {
-    // A nonactivating panel can confirm a draft in the still-focused chat, but cannot
-    // reacquire or choose a chat after the user has clicked or typed elsewhere.
     if responder != nil || fieldOnly {insertLive(text,complete:complete);return}
     if inWebEditor, document == nil {
       guard uninterruptedWebField else {complete(.moved);return}
       settleField {complete(uninterruptedWebField ? write(text,live:true) : .moved)};return
     }
-    guard Access.insertText.granted else {complete(.permission);return};guard editable else { complete(retainedOutcome); return }
-    let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-    if front == pid { settleField {complete(write(text,live:false))};return }
-    guard front == getpid(), let app = NSRunningApplication(processIdentifier:pid) else { complete(.moved); return }
-    NSApp.yieldActivation(to: app)
-    guard app.activate(options:[]) else { complete(.moved); return }
-    func attempt(_ left: Int) {
-      let current = NSWorkspace.shared.frontmostApplication?.processIdentifier
-      if current == pid { settleField {complete(write(text,live:false))} }
-      else if left == 0 || (current != nil && current != getpid()) { complete(.moved) }
-      else { DispatchQueue.main.asyncAfter(deadline:.now()+0.04) { attempt(left-1) } }
-    }; attempt(15)
+    guard Access.insertText.granted else {complete(.permission);return}
+    guard editable else {complete(retainedOutcome);return}
+    if needsOriginalWindow() {returnToOriginal(text,complete:complete);return}
+    settleField {complete(write(text,live:false))}
   }
   private var responderIntact:Bool {
     activity?.intact == true || (responder?.hasIdentifiedCaret == true && activity?.sameApplication == true)
@@ -873,24 +901,27 @@ struct InputTarget: ReviewRecipient {
   func insertLive(_ text:String, complete:@escaping(InsertOutcome)->Void) {
     if let responder {responder.whenReady(while:{self.responderIntact}) {complete(self.insert(text))};return}
     if unresolved, let pinned=resolveEditor() {pinned.insertLive(text,complete:complete);return}
+    if needsOriginalWindow() {returnToOriginal(text,complete:complete);return}
     guard canInsertLive else {complete(insert(text));return}
     settleField {complete(self.insert(text))}
   }
   func insert(_ text: String) -> InsertOutcome {
     defer {stopObserving()}
-    if activity?.sameApplication == false {return .moved}
+    if activity?.sameApplication == false && !editable {return .moved}
     if let responder {
       return responder.insert(text) {responderIntact}
     }
     return write(text, live: true)
   }
-  private func write(_ text:String,live:Bool)->InsertOutcome {
+  private func write(_ text:String,live:Bool,pinnedNative:Bool=false,follow:Bool=true)->InsertOutcome {
     guard !text.isEmpty else { return .available }
+    if IsSecureEventInputEnabled() { return .secure }
     if protected { return .secure }
     guard Access.insertText.granted else {return .permission};guard live ? canInsertLive : editable, let old = element else { return retainedOutcome }
-    guard let now = Self.capture(expected:pid) else { return .moved }
+    func currentEditor()->Self? {pinnedNative ? pinnedEditor() : Self.capture(expected:pid)}
+    guard let now = currentEditor() else { return .moved }
     if now.protected { return .secure }
-    guard sameCursor(as:now,live:live,follow:true) else { return .moved }
+    guard sameCursor(as:now,live:live,follow:follow && !pinnedNative) else { return .moved }
     // Paste invokes the normal editing transaction in web fields (including input events
     // and undo). Never send Return, replace AXValue or paste blindly into a terminal.
     func observe(_ e:AXUIElement,_ r:CFRange,_ count:Int?)->String? {
@@ -901,7 +932,7 @@ struct InputTarget: ReviewRecipient {
       var out=fallback
       guard evidence != nil || now.range?.length == 0 else {return out}
       out.readBack={
-        guard let active=Self.capture(expected:pid), now.sameEditor(as:active), let e=active.element else {return nil}
+        guard let active=currentEditor(), now.sameEditor(as:active), let e=active.element else {return nil}
         if now.originalLength == nil || active.originalLength == nil {
           return InsertionEvidence.advanced(from:now.range,to:active.range,text:text,read:{observe(e,$0,active.originalLength)}) ? .inserted : nil
         }
@@ -913,7 +944,7 @@ struct InputTarget: ReviewRecipient {
       };return out
     }
     var insertionPoint=now; insertionPoint.activity=activity
-    func stillAtInsertion()->Bool {Self.capture(expected:pid).map{insertionPoint.sameCursor(as:$0,live:live)} ?? false}
+    func stillAtInsertion()->Bool {currentEditor().map{insertionPoint.sameCursor(as:$0,live:live)} ?? false}
     if !now.inWebEditor, !fieldOnly, Self.canSet(old, kAXSelectedTextAttribute) {
       guard stillAtInsertion() else {return .moved}
       let write=AXUIElementSetAttributeValue(old,kAXSelectedTextAttribute as CFString,text as CFString)
@@ -922,6 +953,7 @@ struct InputTarget: ReviewRecipient {
       // for those replies; a timed-out write might already have inserted the whole text.
       guard write == .attributeUnsupported || write == .notImplemented else {return Access.insertText.granted ? awaitingReceipt(.unconfirmed) : .permission}
     }
+    if pinnedNative {return .moved}
     let posted = paste(text,stillHere:stillAtInsertion)
     guard !posted.keep else { return posted }
     return awaitingReceipt(posted)

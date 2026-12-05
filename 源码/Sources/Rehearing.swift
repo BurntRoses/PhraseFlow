@@ -52,7 +52,7 @@ struct ReplayRequest {
     try model.package?.validate(directory); try Task.checkCancellation()
     var decoder=try Recognizer(directory,profile:model,deepSearch:true)
     var vocab=SessionVocabulary()
-    func whole(_ r:Recognizer) throws -> (raw:String,final:String,choices:[ReadingChoice]) {
+    func whole(_ r:Recognizer) throws -> (raw:String,final:String,choices:[ReadingChoice],source:String) {
       let stream=try vocab.open(r,level:level,terms:terms,policy:policy,learned:learned,previous:previous,proof:proof,replayHints:hints,familiar:familiar)
       try read(0,48){ _=stream.feed($0,preview:false) }; try Task.checkCancellation(); return stream.end()
     }
@@ -71,7 +71,9 @@ struct ReplayRequest {
       // supply alternatives or an unsaved preview, but must not outvote an existing draft.
       guard Desk.hasWords(independently) else {throw VoiceFault.message("没有听清可核对的语音。")}
       let only=Transcript.render(independently,level:level,index:Transcript.WordIndex(terms),vocabulary:active,final:true,decoderLayout:true)
-      return prefer(ReplayEvidence.singleHearing(original:original,heard:only,terms:terms,blocked:policy.blocked))
+      var result = prefer(ReplayEvidence.singleHearing(original:original,heard:only,terms:terms,blocked:policy.blocked))
+      result.formattingSource = independently
+      return result
     }
     let witness=Transcript.replayWitness(independently,index:Transcript.WordIndex(terms),vocabulary:active)
     var result=ReplayEvidence.reconcile(original:original,full:full,raw:reading.raw,witness:witness,
@@ -81,7 +83,7 @@ struct ReplayRequest {
       result=ReplayVocabulary.review(result.text,vocabulary:active,index:index,offered:result.choices,
         witnessed:ReplayEvidence.witness(for:result.text,heard:witness,sounds:sounds))
     }
-    try Task.checkCancellation(); return prefer(result)
+    try Task.checkCancellation(); result = prefer(result); result.formattingSource = reading.source; return result
   }
 }
 
@@ -89,6 +91,7 @@ struct ReplayRequest {
 final class Rehearing: ObservableObject, Identifiable {
   enum Stage: Equatable { case working, done(String), unavailable(String) }
   let id=UUID(), recordID:UUID, original:String, origin:Page, forDraft:Bool, inCapsule:Bool
+  let requestedLevel: EditLevel?
   @Published private(set) var stage=Stage.working
   @Published private(set) var percent:Int?
   @Published var preview: String?
@@ -109,11 +112,12 @@ final class Rehearing: ObservableObject, Identifiable {
   }
   func undoPreview() {if let prior=previousPreviews.popLast() {preview=prior.text;previewChoices=prior.choices}}
   private var job:Task<Void,Never>?, ticket:UUID?
-  init(id:UUID,original:String,origin:Page,draft:Bool,inCapsule:Bool=false) {
+  init(id:UUID,original:String,origin:Page,draft:Bool,inCapsule:Bool=false, requestedLevel:EditLevel?=nil) {
+    self.requestedLevel=requestedLevel
     recordID=id; self.original=original; self.origin=origin; forDraft=draft; self.inCapsule=inCapsule
   }
   func start(_ request:ReplayRequest, complete:@escaping(ReplayEvidence.Result)->Void) {
-    cancel(); let token=UUID(), base=original; ticket=token
+    cancel(); let token=UUID(), base=requestedLevel == nil ? original : ""; ticket=token
     job=Task.detached(priority:.userInitiated){ [weak self] in
       do {
         let result=try request.run(original:base){ n in DispatchQueue.main.async { [weak self] in if self?.ticket==token { self?.percent=n } } }

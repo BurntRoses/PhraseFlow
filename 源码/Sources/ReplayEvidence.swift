@@ -2,7 +2,7 @@ import Foundation
 
 // All edits are anchored to the visible transcript, never to a matching word elsewhere.
 enum ReplayEvidence {
-  struct Result { var text:String; var choices:[ReadingChoice] }
+  struct Result { var text:String; var choices:[ReadingChoice]; var formattingSource:String? = nil }
   private struct Line {
     let chars:[Character], keys:[Character], positions:[Int]
     init(_ text:String) { let c=Array(text); chars=c; positions=c.indices.filter{c[$0].isLetter || c[$0].isNumber}; keys=positions.map{c[$0].lowercased().first ?? c[$0]} }

@@ -15,6 +15,7 @@ struct WorkspaceView: View {
   @LocalState private var importing = false
   @LocalState private var fromBottom = false
   @LocalState private var compareHistory = true
+  @LocalState private var selectedArrangement: (id:UUID,level:EditLevel)?
   @LocalState private var activeRecord: UUID?
   @LocalState private var deletion: UUID?
   @LocalState private var confirmErase = false
@@ -337,6 +338,7 @@ struct WorkspaceView: View {
         LibraryEmpty(icon: "clock.arrow.circlepath", title: d.rows.isEmpty ? "暂无听写记录" : "没有匹配的记录")
       } else {
         let row = records[index]
+        let level = selectedArrangement.flatMap { $0.id == row.id ? $0.level : nil } ?? row.mode
         let draft = d.historyDraft.flatMap { $0.id == row.id ? $0 : nil }
         VStack(alignment: .leading, spacing: 12) {
           HStack(spacing: 6) {
@@ -369,7 +371,9 @@ struct WorkspaceView: View {
               Text("·"); Text("\(count) 节录音").help("播放时会自动接着播放下一节。")
             }
             Spacer()
-            Text(row.mode.title)
+            Picker("整理强度", selection:Binding(get:{level},set:{selectedArrangement=(row.id,$0)})) {
+              ForEach(EditLevel.allCases) { Text($0.title).tag($0) }
+            }.fixedSize().disabled(draft != nil || d.rehearing?.stage == .working)
           }.font(.caption).foregroundStyle(.secondary)
           if let group = row.conversation {
             let turns = d.rows.filter { $0.conversation == group && $0.text != nil }.reversed()
@@ -420,7 +424,17 @@ struct WorkspaceView: View {
               Button("取消") {d.historyDraft=nil}.deskAction()
               Button("保存修改") {_=d.saveHistoryEdit()}.deskAction(primary:true).disabled(d.historyDraft?.text.trimmed.isEmpty != false)
             } else {
-              Button("增强识别") { d.rehear(row.id) }.deskAction().disabled(row.audio == nil || !d.canPickHistory(row.id) || (d.rehearing?.recordID==row.id && d.rehearing?.stage == .working))
+              if row.audio != nil {
+                Menu("重新识别") {
+                  Button("按“" + level.title + "”重新生成") {compareHistory=true;d.rehear(row.id,level:level)}
+                  if row.text != nil {Button("增强识别并校对原稿") {d.rehear(row.id)}}
+                }.fixedSize()
+                  .disabled(!d.canPickHistory(row.id) || d.rehearing?.stage == .working)
+              }
+              if row.text != nil {
+                Button("重新整理") {compareHistory=true;d.arrangeHistory(row,level:level)}.deskAction(primary:true)
+                  .disabled(!d.canPickHistory(row.id) || d.rehearing?.stage == .working)
+              }
             }
           }
         }.padding(Layout.inset).panelPaint()
