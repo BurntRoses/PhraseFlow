@@ -2,11 +2,18 @@ import AppKit
 
 // Each display can be in a different Space. Use window bounds and levels, not titles or pixels.
 final class PanelSpace {
-  private struct Layer { let frame:CGRect, level:Int, owner:pid_t }
+  private struct Layer { let frame:CGRect, level:Int, owner:pid_t, order:Int }
   private var sampled = -Double.infinity, sampledOwner:pid_t?, layers:[Layer]=[]
-  private var onscreenPanelIDs: Set<Int>?
-  func isMissingFromScreen(_ panel: NSWindow) -> Bool {
-    onscreenPanelIDs?.contains(panel.windowNumber) == false
+  private var panelOrder: [Int:Int]?
+  func isMissingFromScreen(_ panel:NSWindow) -> Bool {
+    guard let panelOrder else {return false}
+    return panelOrder[panel.windowNumber] == nil
+  }
+  func isCovered(_ panel:NSWindow, on screen:NSScreen) -> Bool {
+    guard let order=panelOrder?[panel.windowNumber], let top=NSScreen.screens.first?.frame.maxY else {return false}
+    let frame=panel.frame
+    let quartz=CGRect(x:frame.minX,y:top-frame.maxY,width:frame.width,height:frame.height)
+    return layers.contains { $0.order < order && $0.frame.contains(quartz) && $0.frame.width >= screen.frame.width*0.36 && $0.frame.height >= screen.frame.height*0.72 }
   }
   func invalidate() { sampled = -.infinity }
   private func sample(owner:pid_t?=nil) {
@@ -18,19 +25,27 @@ final class PanelSpace {
       ? active?.processIdentifier : owner ?? active?.processIdentifier
     guard now-sampled>0.7 || sampledOwner != front else {return}; sampled=now;sampledOwner=front
     guard let rows=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [[String:Any]] else {
-      onscreenPanelIDs = nil; layers = []; return
+      panelOrder = nil; layers = []; return
     }
-    onscreenPanelIDs = Set(rows.compactMap { row in
-      guard row[kCGWindowOwnerPID as String] as? pid_t == getpid() else {return nil}
-      return row[kCGWindowNumber as String] as? Int
-    })
-    layers=rows.compactMap { r in
-      guard let level=r[kCGWindowLayer as String] as? Int,let pid=r[kCGWindowOwnerPID as String] as? pid_t,pid != getpid(),
-            level==0 || (pid==front && level>0 && level<NSWindow.Level.screenSaver.rawValue-1),
-            (r[kCGWindowAlpha as String] as? Double ?? 1)>0,
+    var own=[Int:Int]()
+    layers=rows.enumerated().compactMap { order,r in
+      guard let pid=r[kCGWindowOwnerPID as String] as? pid_t,
+            (r[kCGWindowAlpha as String] as? Double ?? 1)>0 else {return nil}
+      if pid==getpid() {
+        if let number=r[kCGWindowNumber as String] as? Int { own[number]=order }
+        return nil
+      }
+      guard let level=r[kCGWindowLayer as String] as? Int, level>=0, level<NSWindow.Level.screenSaver.rawValue-1,
             let box=r[kCGWindowBounds as String] as? NSDictionary,let frame=CGRect(dictionaryRepresentation:box) else {return nil}
-      return Layer(frame:frame,level:level,owner:pid)
+      // A presentation surface can belong to a second application while the editor
+      // retains keyboard focus. Exclude status items, menus and system overlays.
+      if level>0 && pid != front {
+        guard frame.width>=160,frame.height>=100,
+              NSRunningApplication(processIdentifier:pid)?.activationPolicy == .regular else {return nil}
+      }
+      return Layer(frame:frame,level:level,owner:pid,order:order)
     }
+    panelOrder=own
   }
   static func display(for rect:CGRect, screens:[NSScreen]=NSScreen.screens)->NSScreen? {
     guard let top=screens.first?.frame.maxY else {return nil}
@@ -52,7 +67,7 @@ final class PanelSpace {
     // A title strip, letterboxing or a revealed Dock need not match the display pixel for pixel.
     let foregroundLevel=layers.filter { layer in
       let overlap=layer.frame.intersection(display)
-      return layer.owner==sampledOwner && overlap.width>=display.width*0.36 && overlap.height>=display.height*0.72
+      return overlap.width>=display.width*0.36 && overlap.height>=display.height*0.72
     }.map(\.level).max() ?? 0
     let level=NSWindow.Level(rawValue:max((full ? NSWindow.Level.popUpMenu : .statusBar).rawValue,foregroundLevel+1))
     // A raised presentation may leave menu bar or Dock space. Keep IME candidates

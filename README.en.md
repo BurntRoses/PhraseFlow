@@ -10,7 +10,7 @@ PhraseFlow brings Chinese and English voice typing to macOS. Start speaking at t
 
 From everyday messages and emails to work documents, academic writing, and coding assistance, recognition, text refinement, and personalized memory all run locally.
 
-[**Download for Mac (DMG)**](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.2.0/PhraseFlow.dmg) · [Release notes](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.2.0) · [All releases](https://github.com/BurntRoses/PhraseFlow/releases)
+[**Download for Mac (DMG)**](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.2.1/PhraseFlow.dmg) · [Release notes](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.2.1) · [All releases](https://github.com/BurntRoses/PhraseFlow/releases)
 
 Requires macOS 14 or later. Supports Apple silicon and Intel Macs. The bundled bilingual recognition model works offline immediately after installation.
 

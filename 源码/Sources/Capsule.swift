@@ -627,7 +627,7 @@ final class CapsuleController {
     panel.isFloatingPanel=true; panel.animationBehavior = .none
     panel.level = .statusBar
     panel.collectionBehavior = [
-      .canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary, .stationary, .ignoresCycle,
+      .moveToActiveSpace, .canJoinAllApplications, .fullScreenAuxiliary, .stationary, .ignoresCycle,
     ]
     panel.isMovableByWindowBackground = false
     panel.isReleasedWhenClosed = false
@@ -674,7 +674,7 @@ final class CapsuleController {
       let limits = self.space.bounds(on: screen, owner: self.desk.presentationOwner,
                                      nativeFullScreen: self.desk.fullScreenDisplay)
       let missing = self.space.isMissingFromScreen(self.panel)
-      if missing || !self.panel.isOnActiveSpace || limits != self.panel.screenLimits {
+      if missing || !self.panel.isOnActiveSpace || self.space.isCovered(self.panel,on:screen) || limits != self.panel.screenLimits {
         self.sync(raise: true, reattach: missing)
       }
     }
@@ -772,9 +772,11 @@ final class CapsuleController {
     }
     // A background process may not run an AppKit fade on its first frame in another Space.
     if !was || reverseFade || fresh {panel.alphaValue=1}
-    if raise && was && (reattach || !panel.isOnActiveSpace) && !panel.isKeyWindow {panel.orderOut(nil)}
-    // Re-order after a level change, including the drop when entering edit mode.
-    if !was || raise || fresh || levelChanged || !panel.isOnActiveSpace {panel.orderFrontRegardless()}
+    // Ordering a moveToActiveSpace panel back in attaches it to the current
+    // desktop. The same operation on an all-Spaces panel can reuse the old assignment.
+    let moveHere = !panel.isKeyWindow && (reattach || !panel.isOnActiveSpace)
+    if was && moveHere {panel.orderOut(nil);panel.alphaValue=1}
+    if !was || raise || fresh || levelChanged || moveHere {panel.orderFrontRegardless()}
     startPresentationMonitor()
     if reverseFade {
       NSAnimationContext.runAnimationGroup { ctx in

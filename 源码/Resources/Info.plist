@@ -22,13 +22,13 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.2.0</string>
+	<string>1.2.1</string>
 	<key>CFBundleVersion</key>
-	<string>42</string>
+	<string>43</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>PhraseFlowReleaseNotes</key>
-	<string>开始时有输入框，切走后仍优先写回原处；开始时没有输入框，则使用按结束键时的输入框。设置中可关闭听写悬浮窗，直接输入。</string>
+	<string>修复在全屏应用中开始听写时悬浮窗偶尔不出现的问题。菜单栏在听写期间保留声纹图标，并以圆点提示录音。</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>

@@ -10,7 +10,7 @@
 
 从日常聊天、邮件和工作文档，到学术写作与代码辅助输入，语音识别、文本整理和个性化记忆均在本机完成。
 
-[**下载 Mac 版（DMG）**](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.2.0/PhraseFlow.dmg) · [版本说明](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.2.0) · [全部版本](https://github.com/BurntRoses/PhraseFlow/releases)
+[**下载 Mac 版（DMG）**](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.2.1/PhraseFlow.dmg) · [版本说明](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.2.1) · [全部版本](https://github.com/BurntRoses/PhraseFlow/releases)
 
 支持 macOS 14 及以上版本，兼容 Apple 芯片与 Intel Mac。内置中英文识别模型，安装即可离线听写。
 

@@ -39,12 +39,13 @@ enum BrandArtwork {
     let image=NSImage(size:.init(width:21,height:18),flipped:true) { rect in
       guard let c=NSGraphicsContext.current?.cgContext else {return false}
       c.saveGState(); defer {c.restoreGState()}
-      if recording {
-        c.setFillColor(NSColor.black.cgColor); c.addPath(CGPath(roundedRect:rect.insetBy(dx:0.5,dy:0.6),cornerWidth:5,cornerHeight:5,transform:nil)); c.fillPath(); c.setBlendMode(.clear)
-      }
-      let box=recording ? CGRect(x:3,y:2.5,width:15,height:13) : CGRect(x:1,y:1,width:19,height:16)
-      let pixel=1/max(1,abs(c.ctm.a)); c.setFillColor(NSColor.black.cgColor)
-      mark(c,in:box,weight:recording ? 1.8 : 2.15,pixel:pixel); return true
+      let pixel=1/max(1,abs(c.ctm.a))
+      c.setFillColor(NSColor.black.cgColor)
+      mark(c,in:CGRect(x:1,y:1,width:19,height:16),weight:2.15,pixel:pixel)
+      // Menu extra templates are alpha masks. Keep the five strokes solid in both
+      // states, and let the menu bar supply the foreground for its current appearance.
+      if recording { c.fillEllipse(in:CGRect(x:16.5,y:0.5,width:4,height:4)) }
+      return true
     }; image.isTemplate=true; return image
   }
 }

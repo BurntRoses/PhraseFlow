@@ -101,7 +101,6 @@ import UniformTypeIdentifiers
     let listening = desk?.phase == .listen
     guard let button = statusItem?.button else { return }
     button.image = listening ? BrandArtwork.menuRecording : BrandArtwork.menuIdle
-    button.contentTintColor = listening ? .systemGreen : nil
     button.setAccessibilityLabel(listening ? "如流，正在听写" : "如流")
   }
   private func add(
