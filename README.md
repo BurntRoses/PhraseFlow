@@ -10,7 +10,7 @@
 
 从日常聊天、邮件和工作文档，到学术写作与代码辅助输入，语音识别、文本整理和个性化记忆均在本机完成。
 
-[**下载 Mac 版（DMG）**](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.10/PhraseFlow.dmg) · [版本说明](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.10) · [全部版本](https://github.com/BurntRoses/PhraseFlow/releases)
+[**下载 Mac 版（DMG）**](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.2.0/PhraseFlow.dmg) · [版本说明](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.2.0) · [全部版本](https://github.com/BurntRoses/PhraseFlow/releases)
 
 支持 macOS 14 及以上版本，兼容 Apple 芯片与 Intel Mac。内置中英文识别模型，安装即可离线听写。
 
@@ -48,7 +48,7 @@
 
 快捷键、按键行为与自动输入均可调整。在聊天应用中，如流只填写文字，不自动发送消息。定稿后仍可继续修正；只有能够确认原输入位置和文字时才尝试原位替换，否则仅更新如流中的定稿。
 
-切换到其他窗口后，如流会核对最初的窗口、输入框和光标。支持后台写入的原生输入框可以直接接收文字；支持的网页编辑器需要切回原窗口。原窗口已关闭、选区已改变或输入框无法辨认时，定稿保留在如流。
+开始听写时已有输入框，即使切换窗口并点进另一处，如流也会优先写回最初的输入框。支持后台写入的原生输入框可以直接接收文字，支持的网页编辑器会回到原窗口和输入框。开始时没有输入框，可以在结束前点进目标输入框。原窗口已关闭或输入位置无法核实时，可在如流里复制定稿。
 
 ### 四种文本整理方式
 
@@ -74,6 +74,8 @@
 <img src="docs/history-review.png" width="720" alt="历史文本审阅与修改对照">
 
 ### 个性化悬浮窗
+
+在「设置 → 悬浮窗」关闭「显示听写悬浮窗」，即可用原快捷键直接听写。重新开启后恢复原有审阅偏好。
 
 悬浮窗支持实时预览与外观调整，包括配色、渐变、材质、透明度、宽度、字号、圆角和屏幕位置。音量波形、柔光、边缘流光、修改痕迹及定稿停留时间均可独立设置，让听写界面融入自己的桌面环境。
 

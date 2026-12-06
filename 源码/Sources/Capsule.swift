@@ -252,7 +252,7 @@ struct CapsuleView: View {
           if preview && !sample { capsuleButton("xmark", "关闭预览") { desk.previewing = false } }
           if !preview && hasWords { copyButton }
           if desk.handsFree && !preview {
-            capsuleButton("stop.fill", "结束听写") { desk.end(cancel: false) }
+            capsuleButton("stop.fill", "结束听写") { desk.stopDictation() }
           }
         } else if desk.phase == .result && desk.panelEditing {
           PanelEditActions(d:desk)
@@ -655,7 +655,7 @@ final class CapsuleController {
                           (NSWorkspace.shared.notificationCenter,NSWorkspace.didActivateApplicationNotification)] {
       let token=center.addObserver(forName:name,object:nil,queue:.main) { [weak self] _ in
         guard let self else {return}; self.space.invalidate();self.restack?.cancel()
-        guard self.desk.phase != .idle || self.desk.previewing else {return};if name == NSWorkspace.activeSpaceDidChangeNotification {self.desk.refreshPanelSpaceHint()};self.sync(raise:true)
+        guard self.desk.options.showCapsule, self.desk.phase != .idle || self.desk.previewing else {return};if name == NSWorkspace.activeSpaceDidChangeNotification {self.desk.refreshPanelSpaceHint()};self.sync(raise:true)
         // WindowServer finishes ordering a fullscreen Space after posting its notification.
         let item=DispatchWorkItem { [weak self] in self?.space.invalidate(); self?.sync(raise:true) }
         self.restack=item;DispatchQueue.main.asyncAfter(deadline:.now()+0.6,execute:item)
@@ -683,6 +683,14 @@ final class CapsuleController {
     RunLoop.main.add(timer, forMode: .common)
   }
   func sync(raise:Bool=false, reattach:Bool=false) {
+    guard desk.options.showCapsule else {
+      restack?.cancel()
+      presentationMonitor?.invalidate(); presentationMonitor=nil
+      firstOrder=nil; visibleToken+=1; fadingOut=false
+      panel.acceptsEditor=false
+      if panel.isVisible { panel.makeFirstResponder(nil); panel.orderOut(nil) }
+      return
+    }
     if panel.acceptsEditor && !desk.panelEditing && panel.isKeyWindow {
       // Ordering out releases the nonactivating panel’s keyboard claim without activating a different app.
       panel.makeFirstResponder(nil); panel.orderOut(nil)

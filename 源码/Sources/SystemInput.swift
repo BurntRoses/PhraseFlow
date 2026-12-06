@@ -420,6 +420,7 @@ struct InputTarget: ReviewRecipient {
     if let r=range {return r.length == 0 || selectionProof != nil}
     return selectionMarker != nil || fieldOnly
   }
+  var locksInputField: Bool { field == .editor || field == .composer || protected }
   var protected: Bool { field == .secure }
   private var uninterruptedWebField:Bool {
     inWebEditor && document == nil && canInsertLive && range?.length == 0 && activity?.intact == true
@@ -537,6 +538,7 @@ struct InputTarget: ReviewRecipient {
     if let container=focusContainer, !CFEqual(container,w) {
       guard ResponderPaste.isWithin(editor,ancestor:container) else {return nil}
     }
+    now.rememberBrowserTab()
     return now
   }
   func noteShortcutKey() {activity?.shortcutKey()}
@@ -552,6 +554,7 @@ struct InputTarget: ReviewRecipient {
     }
   }
   fileprivate var document:Document? = nil
+  private var browserTab:AXUIElement?
   private var webArea:AXUIElement?, selectionProof:Data?, originalLength:Int?
   private var inWebEditor:Bool {webArea != nil}
   private static func stamp(_ text:String)->Data {Data(SHA256.hash(data:Data(text.utf8)))}
@@ -638,8 +641,31 @@ struct InputTarget: ReviewRecipient {
       if prepare, target.field == .unknown, target.window == nil, Access.insertText.granted,
          !IsSecureEventInputEnabled(), NSWorkspace.shared.frontmostApplication?.processIdentifier==app.processIdentifier,
          let id=foregroundWindowID(app.processIdentifier) {target.unresolved=true;target.openingWindowID=id}
+      target.rememberBrowserTab()
       target.activity=guardAtPress;target.responder?.observe()
     };return target
+  }
+  // Only inspect browser chrome. The selected tab's AX object distinguishes two
+  // tabs showing the same URL. Titles, tab indices and page contents are never keys.
+  private mutating func rememberBrowserTab() {
+    guard inWebEditor, let window, let id=NSRunningApplication(processIdentifier:pid)?.bundleIdentifier,
+          Self.isChromiumIdentifier(id) || id.hasPrefix("com.apple.Safari") else {return}
+    var queue=[window], index=0
+    let deadline=ProcessInfo.processInfo.systemUptime+0.18
+    while index<queue.count, index<120, ProcessInfo.processInfo.systemUptime<deadline {
+      let node=queue[index]; index+=1
+      let role=Self.attr(node,kAXRoleAttribute) as? String
+      if role==kAXTabGroupRole {
+        let tabs=(Self.attr(node,kAXTabsAttribute) ?? Self.attr(node,kAXChildrenAttribute)) as? [AXUIElement] ?? []
+        if let active=tabs.first(where:{
+          Self.attr($0,kAXSubroleAttribute) as? String == "AXTabButton" &&
+            (Self.attr($0,kAXValueAttribute) as? NSNumber)?.boolValue == true
+        }) {browserTab=active;return}
+      } else if [kAXWindowRole,kAXGroupRole,kAXSplitGroupRole,kAXToolbarRole,kAXScrollAreaRole].contains(role) {
+        let children=Self.attr(node,kAXChildrenAttribute) as? [AXUIElement] ?? []
+        queue.append(contentsOf:children.prefix(max(0,120-queue.count)))
+      }
+    }
   }
   private static func foregroundWindowID(_ pid:pid_t,matching fieldWindow:AXUIElement?=nil)->CGWindowID? {
     let rows=CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],0) as? [[String:Any]] ?? []
@@ -845,32 +871,48 @@ struct InputTarget: ReviewRecipient {
     let pinned=Self.inspectEditor(in:pid,pinned:element)
     return sameEditor(as:pinned) ? pinned : nil
   }
-  private func needsOriginalWindow() -> Bool {
+  private func needsOriginalField() -> Bool {
     guard editable else {return false}
     if NSWorkspace.shared.frontmostApplication?.processIdentifier != pid {return true}
-    guard let window, let focused=Self.elementAttr(AXUIElementCreateApplication(pid),kAXFocusedWindowAttribute) else {return false}
-    return !CFEqual(window,focused)
+    guard let now=Self.capture(expected:pid) else {return true}
+    return !sameEditor(as:now)
   }
   private func returnToOriginal(_ text:String, complete:@escaping(InsertOutcome)->Void) {
-    guard let pinned=pinnedEditor(), sameCursor(as:pinned,live:false), let element, let window else {
-      complete(.moved); return
+    guard Access.insertText.granted, !IsSecureEventInputEnabled(), let element, let window,
+          let app=NSRunningApplication(processIdentifier:pid),
+          let windows=Self.attr(AXUIElementCreateApplication(pid),kAXWindowsAttribute) as? [AXUIElement],
+          windows.contains(where:{CFEqual(window,$0)}) else {complete(.moved);return}
+    if !inWebEditor, let pinned=pinnedEditor(), sameCursor(as:pinned,live:false),
+       Self.canSet(element,kAXSelectedTextAttribute) {
+      let outcome=write(text,live:false,pinnedNative:true)
+      if !outcome.canChooseField {complete(outcome);return}
     }
-    if !inWebEditor && Self.canSet(element,kAXSelectedTextAttribute) {
-      complete(write(text,live:false,pinnedNative:true));return
-    }
-    // Web editors need a foreground paste for DOM input events and undo. Raise only
-    // the original window, then verify the same field, document and selection anew.
-    guard let app=NSRunningApplication(processIdentifier:pid) else {complete(.moved);return}
+    // Restore the saved window, tab and field in that order. Every write still
+    // requires a fresh match of the original document, element and selection.
     let initialApp=NSWorkspace.shared.frontmostApplication?.processIdentifier
     if initialApp == getpid() {NSApp.yieldActivation(to:app)}
     if initialApp != pid && !app.activate(options:[]) {complete(.moved);return}
     _ = AXUIElementPerformAction(window,kAXRaiseAction as CFString)
+    var selectedTab=false, requestedFocus=false
     func attempt(_ remaining:Int) {
       let front=NSWorkspace.shared.frontmostApplication?.processIdentifier
-      if front==pid, let now=Self.capture(expected:pid),sameCursor(as:now,live:false) {
-        complete(write(text,live:false,follow:false));return
+      guard !IsSecureEventInputEnabled(), front==nil || front==initialApp || front==pid else {complete(.moved);return}
+      if front==pid, let active=Self.elementAttr(AXUIElementCreateApplication(pid),kAXFocusedWindowAttribute), CFEqual(active,window) {
+        if let tab=browserTab, (Self.attr(tab,kAXValueAttribute) as? NSNumber)?.boolValue == false {
+          if !selectedTab {
+            guard ResponderPaste.isWithin(tab,ancestor:window),
+                  AXUIElementPerformAction(tab,kAXPressAction as CFString) == .success else {complete(.moved);return}
+            selectedTab=true
+          }
+        } else if let now=Self.capture(expected:pid),sameCursor(as:now,live:false) {
+          complete(write(text,live:false,follow:false));return
+        } else if !requestedFocus, let original=pinnedEditor() {
+          guard sameEditor(as:original) else {complete(.moved);return}
+          requestedFocus=true
+          _ = AXUIElementSetAttributeValue(element,kAXFocusedAttribute as CFString,kCFBooleanTrue)
+        }
       }
-      guard remaining>0, front==nil || front==initialApp || front==pid else {complete(.moved);return}
+      guard remaining>0 else {complete(.moved);return}
       DispatchQueue.main.asyncAfter(deadline:.now()+0.05){attempt(remaining-1)}
     }
     attempt(12)
@@ -883,7 +925,7 @@ struct InputTarget: ReviewRecipient {
     }
     guard Access.insertText.granted else {complete(.permission);return}
     guard editable else {complete(retainedOutcome);return}
-    if needsOriginalWindow() {returnToOriginal(text,complete:complete);return}
+    if needsOriginalField() {returnToOriginal(text,complete:complete);return}
     settleField {complete(write(text,live:false))}
   }
   private var responderIntact:Bool {
@@ -900,8 +942,7 @@ struct InputTarget: ReviewRecipient {
   }
   func insertLive(_ text:String, complete:@escaping(InsertOutcome)->Void) {
     if let responder {responder.whenReady(while:{self.responderIntact}) {complete(self.insert(text))};return}
-    if unresolved, let pinned=resolveEditor() {pinned.insertLive(text,complete:complete);return}
-    if needsOriginalWindow() {returnToOriginal(text,complete:complete);return}
+    if needsOriginalField() {returnToOriginal(text,complete:complete);return}
     guard canInsertLive else {complete(insert(text));return}
     settleField {complete(self.insert(text))}
   }

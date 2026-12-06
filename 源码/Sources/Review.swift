@@ -310,7 +310,7 @@ struct CaptureCaption: View {
     if d.preparing {return "正在准备听写…"}
     if !d.keyConnected {return "点下方麦克风开始，再点一次结束。"}
     if !d.options.autoInsert || !d.allowInsert {return "按住说话，松开后在如流查看文字。"}
-    return d.options.reviewFirst ? "按住说话，松开审阅，再短按确认输入。" : "点进输入框，按住说话，松开即输入。"
+    return d.options.needsReview(continuous:false) ? "按住说话，松开审阅，再短按确认输入。" : "点进输入框，按住说话，松开即输入。"
   }
   var body:some View {
     Text(d.phase == .listen ? clockText(d.seconds) + (d.handsFree ? (d.reviewBeforeStopping ? " · 再按审阅" : " · 再按结束") : "") : instruction)

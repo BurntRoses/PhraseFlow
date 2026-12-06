@@ -90,7 +90,8 @@ struct ReplayRequest {
 // Completion is delivered on the main thread and bound to one text revision and record.
 final class Rehearing: ObservableObject, Identifiable {
   enum Stage: Equatable { case working, done(String), unavailable(String) }
-  let id=UUID(), recordID:UUID, original:String, origin:Page, forDraft:Bool, inCapsule:Bool
+  let id=UUID(), recordID:UUID, original:String, origin:Page, forDraft:Bool
+  var inCapsule:Bool
   let requestedLevel: EditLevel?
   @Published private(set) var stage=Stage.working
   @Published private(set) var percent:Int?

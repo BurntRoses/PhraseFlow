@@ -22,13 +22,13 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.1.10</string>
+	<string>1.2.0</string>
 	<key>CFBundleVersion</key>
-	<string>41</string>
+	<string>42</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>PhraseFlowReleaseNotes</key>
-	<string>加强精简口语和分点整理。历史记录可调整强度、重新整理文字或从录音重新生成。切换窗口后，支持的编辑器可将听写写回最初的输入框。</string>
+	<string>开始时有输入框，切走后仍优先写回原处；开始时没有输入框，则使用按结束键时的输入框。设置中可关闭听写悬浮窗，直接输入。</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>

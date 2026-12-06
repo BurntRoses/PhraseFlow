@@ -10,7 +10,7 @@ PhraseFlow brings Chinese and English voice typing to macOS. Start speaking at t
 
 From everyday messages and emails to work documents, academic writing, and coding assistance, recognition, text refinement, and personalized memory all run locally.
 
-[**Download for Mac (DMG)**](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.1.10/PhraseFlow.dmg) · [Release notes](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.1.10) · [All releases](https://github.com/BurntRoses/PhraseFlow/releases)
+[**Download for Mac (DMG)**](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.2.0/PhraseFlow.dmg) · [Release notes](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.2.0) · [All releases](https://github.com/BurntRoses/PhraseFlow/releases)
 
 Requires macOS 14 or later. Supports Apple silicon and Intel Macs. The bundled bilingual recognition model works offline immediately after installation.
 
@@ -48,7 +48,7 @@ Start dictating directly in a supported text field without switching to PhraseFl
 
 Customize the shortcut, key behavior, and automatic insertion. In messaging apps, PhraseFlow fills the draft without sending it. You can also revise a finalized passage: PhraseFlow attempts to replace text in the original field only when the original location and passage can be verified; otherwise, it updates only its own finalized text.
 
-After a window switch, PhraseFlow checks the original window, field and selection. Supported native editors can receive text in the background. Supported web editors require returning to the original window. If the target cannot be verified, the draft stays in PhraseFlow.
+Start in a text field and PhraseFlow remembers it, even if you click into another window before stopping. Supported native editors can receive text in the background. For supported web editors, PhraseFlow restores the original window and field. If you start without a field, click into one before pressing the stop key. If the original window closes or the field cannot be verified, you can copy the draft from PhraseFlow.
 
 ### Four text refinement modes
 
@@ -74,6 +74,8 @@ Edit transcripts, choose alternative spellings, and undo corrections in History.
 <img src="docs/history-review.png" width="720" alt="Transcript review with highlighted deletions and additions">
 
 ### Customizable floating window
+
+Turn off the floating window in Settings → Floating Window to dictate directly with your usual shortcut. Turning it back on restores your review preferences.
 
 Preview and adjust the palette, gradient, material, transparency, width, font size, corner radius, and screen position. Customize the waveform, glow, animated edge, revision marks, and how long finalized text remains visible.
 

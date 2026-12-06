@@ -104,7 +104,7 @@ struct WelcomeView: View {
           Text(d.options.trigger.rawValue).font(.system(size: 24, weight: .semibold, design: .rounded))
         }
         VStack(alignment: .leading, spacing: 4) {
-          Text(d.options.reviewFirst ? "按住说话，松开审阅" : "按住说话，松开输入").font(.headline)
+          Text(d.options.needsReview(continuous:false) ? "按住说话，松开审阅" : "按住说话，松开输入").font(.headline)
           if d.options.shortToggle { Text("连续听写：短按开始，再按结束。").font(.callout).foregroundStyle(.secondary) }
         }
         Divider()

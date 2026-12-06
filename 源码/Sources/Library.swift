@@ -30,6 +30,7 @@ struct Options: Codable, Equatable {
   var level: EditLevel = .natural
   var trigger: Trigger = .command
   var shortToggle = true
+  var showCapsule = true
   var autoInsert = true
   var keepText = true
   var proofWords = true
@@ -43,7 +44,7 @@ struct Options: Codable, Equatable {
   // Retain the existing key for the hold gesture; a stop tap used to approve immediately.
   var reviewFirst = true
   var reviewAfterTap = false
-  func needsReview(continuous:Bool) -> Bool { continuous ? reviewAfterTap : reviewFirst }
+  func needsReview(continuous:Bool) -> Bool { showCapsule && (continuous ? reviewAfterTap : reviewFirst) }
   var collectFrequent = true
   var learning = true
   var linkContext = true
@@ -57,6 +58,7 @@ struct Options: Codable, Equatable {
     level = try c.decodeIfPresent(EditLevel.self, forKey: .level) ?? level
     trigger = try c.decodeIfPresent(Trigger.self, forKey: .trigger) ?? trigger
     shortToggle = try c.decodeIfPresent(Bool.self, forKey: .shortToggle) ?? shortToggle
+    showCapsule = try c.decodeIfPresent(Bool.self, forKey: .showCapsule) ?? true
     autoInsert = try c.decodeIfPresent(Bool.self, forKey: .autoInsert) ?? autoInsert
     keepText = try c.decodeIfPresent(Bool.self, forKey: .keepText) ?? keepText
     proofWords = try c.decodeIfPresent(Bool.self,forKey:.proofWords) ?? true

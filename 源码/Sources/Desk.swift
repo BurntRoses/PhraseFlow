@@ -207,6 +207,13 @@ final class Desk: ObservableObject {
         rows = lib.records
       } catch { message = "设置未能保存：" + error.localizedDescription }
       if (oldValue.collectFrequent && !options.collectFrequent) || (oldValue.keepText && !options.keepText) { wordEpoch = UUID() }
+      if oldValue.showCapsule && !options.showCapsule {
+        previewing=false
+        let openDraft=awaitingReview || panelEditing || capsuleReplay != nil
+        panelEditing=false; hoveringPanel=false; followUp=nil
+        if let replay=capsuleReplay { replay.inCapsule=false }
+        if openDraft { openPage?(.dictate) }
+      }
       if oldValue.trigger != options.trigger { wasKey=nil; refresh(retryKeyboard:true) }
       if !options.keepText || !options.linkContext {
         conversation.reset()
@@ -222,7 +229,7 @@ final class Desk: ObservableObject {
   var openGuide: (() -> Void)?, uninstall: (() -> Void)?
   private var noSpeechTimer:DispatchWorkItem?, tailTimer:DispatchWorkItem?
   private var skipDelivery = false, afterStop: (() -> Void)?
-  var reviewBeforeStopping: Bool { runOptions.needsReview(continuous:handsFree) }
+  var reviewBeforeStopping: Bool { options.showCapsule && runOptions.needsReview(continuous:handsFree) }
   private(set) var practice: DictationPractice?
   var guideVisible: (() -> Bool)?
   func setPractice(_ session:DictationPractice?) { press=nil; approvedTake=nil; practice=session }
@@ -246,7 +253,7 @@ final class Desk: ObservableObject {
   let audio: SessionAudio
   let mic: CaptureDevice
   let key = Hotkey()
-  private enum Press { case start(TimeInterval), stop(TimeInterval), approve(UUID, TimeInterval), choose(UUID,TimeInterval,InputTarget?) }
+  private enum Press { case start(TimeInterval), stop(TimeInterval, InputTarget?), approve(UUID, TimeInterval), choose(UUID,TimeInterval,InputTarget?) }
   private var approvedTake: UUID?
   private var target: InputTarget?, session: UUID?, press: Press?, tag = UUID(),
     runOptions = Options(), runTerms: [Term] = []
@@ -485,7 +492,7 @@ final class Desk: ObservableObject {
       press = .choose(origin.id,time,origin.target.chosenField(startKey:activeTrigger.registered ? time : nil));return
     }
     if phase == .listen && handsFree {
-      press = .stop(time)
+      press = .stop(time, fieldAtStop(startKey:activeTrigger.registered ? time : nil))
       if activeTrigger.registered {target?.noteShortcutKey()}
       return
     }
@@ -521,9 +528,9 @@ final class Desk: ObservableObject {
       return
     }
     guard phase == .listen else { return }
-    if case let .stop(down) = gesture {
+    if case let .stop(down, field) = gesture {
       guard time >= down else {return}
-      end(cancel:false); return
+      end(cancel:false, fieldAtEnd:field); return
     }
     guard case let .start(t) = gesture else { return }
     // Focus discovery and first-draw layout may outlast a real tap. Measure the key,
@@ -533,7 +540,7 @@ final class Desk: ObservableObject {
       handsFree = true
       onChange?()
     } else {
-      end(cancel: short)
+      end(cancel:short, fieldAtEnd:short ? nil : fieldAtStop())
     }
   }
   private var reviewShortcutAvailable: Bool {
@@ -555,7 +562,7 @@ final class Desk: ObservableObject {
     commitReview(requiringInput: heldReview?.options.autoInsert == true && options.autoInsert)
   }
   func toggle() {
-    if phase == .listen { end(cancel: false) } else if phase != .finish { begin(held: false) }
+    if phase == .listen { stopDictation() } else if phase != .finish { begin(held: false) }
   }
   func refreshPanelSpaceHint() {
     // Hints belong to this take, not to a window's previous Space after an actual transition.
@@ -655,7 +662,7 @@ final class Desk: ObservableObject {
     status = ""
     let saved =
       runOptions.keepAudio ? lib.spool.appendingPathComponent(id.uuidString + ".clips") : nil
-    let mayReview = held ? (runOptions.reviewFirst || (runOptions.shortToggle && runOptions.reviewAfterTap)) : runOptions.reviewAfterTap
+    let mayReview = (held && runOptions.needsReview(continuous:false)) || ((!held || runOptions.shortToggle) && runOptions.needsReview(continuous:true))
     audio.begin(
       id, url: saved, level: runOptions.level, terms: runTerms, policy: policy,
       learned: learned, previous: previous, compact:runOptions.compactQuiet, recover:!mayReview, proof:runOptions.proofWords, familiar:recognitionShelf
@@ -701,7 +708,8 @@ final class Desk: ObservableObject {
   private func bindOpeningEditor(_ id:UUID,attempt:Int) {
     let delays=[0.08,0.18,0.4,0.75,1.0,0.65]
     DispatchQueue.main.asyncAfter(deadline:.now()+delays[attempt]) { [weak self] in
-      guard let self,self.session==id,self.recordingBusy,!self.skipDelivery,let initial=self.target,initial.waitingForEditor else {return}
+      guard let self,self.session==id,self.phase == .listen,!self.skipDelivery,let initial=self.target,initial.waitingForEditor else {return}
+      if case .stop = self.press {return}
       if let field=initial.resolveEditor() {
         if let reason=field.recordingNotice {self.end(cancel:true);self.notice(reason);return}
         self.target=field;self.bindLabel(field);self.fullScreenDisplay=field.fullScreenDisplay;self.onChange?()
@@ -720,7 +728,13 @@ final class Desk: ObservableObject {
     if phase == .listen { end(cancel:false) }
     else if tailTimer != nil { tailTimer?.cancel(); finishCapture(id) }
   }
-  func end(cancel: Bool) {
+  private func fieldAtStop(startKey:TimeInterval? = nil) -> InputTarget? {
+    guard !skipDelivery, options.autoInsert, runOptions.autoInsert, target?.locksInputField != true else {return nil}
+    let field=InputTarget.capture(prepare:true,trackLive:true,startKey:startKey)
+    return field?.acceptsLiveDictation == true || field?.protected == true ? field : nil
+  }
+  func stopDictation() { end(cancel:false,fieldAtEnd:fieldAtStop()) }
+  func end(cancel: Bool, fieldAtEnd:InputTarget? = nil) {
     guard recordingBusy, let id = session else { return }
     noSpeechTimer?.cancel(); noSpeechTimer = nil
     if cancel {
@@ -731,6 +745,12 @@ final class Desk: ObservableObject {
       onChange?(); onMenu?(); didStop(); return
     }
     guard phase == .listen else { return }
+    if let fieldAtEnd, !skipDelivery {
+      target=fieldAtEnd; bindLabel(fieldAtEnd)
+      if String(fieldAtEnd.pid) != destination {
+        destination=String(fieldAtEnd.pid); runConversation=nil
+      }
+    }
     // Keep this take’s gesture until decoding returns, including a confirmation tap during proofreading.
     press=nil;level=0;phase = .finish
     onChange?(); onMenu?()
@@ -749,9 +769,8 @@ final class Desk: ObservableObject {
       guard let self, self.session == id else {
         if let u = heard.audio { try? FileManager.default.removeItem(at:u) }; return
       }
-      // The decoder can finish after the original window publishes its editor. Use the
-      // latest binding from this same take, not a snapshot from when recording stopped.
-      let recipient = self.target.flatMap { $0.waitingForEditor ? ($0.resolveEditor() ?? $0) : $0 }
+      // Both shortcut endpoints precede decoding. Never substitute the focus at callback time.
+      let recipient = self.target
       self.target = nil; self.session = nil; self.handsFree=false
       self.receive(heard,text:heard.final,id:id,options:opts,target:self.skipDelivery ? nil : recipient,
                    conversation:context,destination:location)
@@ -785,7 +804,7 @@ final class Desk: ObservableObject {
     self.mayHaveDelivered=false
     self.learningBase=final; self.draft = final
     self.insertedEarlier = false
-    if opts.reviewFirst {
+    if opts.reviewFirst && options.showCapsule {
       if hasApplicableChoices { followUp=FollowUp(id:id,view:.prompt) }
       self.phase = .result
       self.heldReview = entry
@@ -849,7 +868,7 @@ final class Desk: ObservableObject {
     mayHaveDelivered = out.mayHaveReachedEditor
     delivered = out.passage.flatMap { passage in lastID.map { ($0, passage) } }
     showEdits = false
-    followUp = hasApplicableChoices && options.askAboutSuggestions ? FollowUp(id:id,view:.prompt) : nil
+    followUp = options.showCapsule && hasApplicableChoices && options.askAboutSuggestions ? FollowUp(id:id,view:.prompt) : nil
     phase = out.keep || followUp != nil ? .result : .idle
     onChange?(); onMenu?()
     if phase == .result {hide(in:resultDwell)} else {pending?.cancel()}
@@ -871,6 +890,7 @@ final class Desk: ObservableObject {
   func showLastChoices() {
     guard canReopenChoices,rehearing?.stage != .working else{return}
     guard let id=lastID else {return}
+    if !options.showCapsule { openPage?(.dictate);return }
     if phase != .result {screen=NSScreen.screens.first{$0.frame.contains(NSEvent.mouseLocation)}?.frame}
     pending?.cancel(); rehearing=nil; previewing=false; followUp=FollowUp(id:id,view:.choices); phase = .result; onChange?()
   }
@@ -1345,7 +1365,7 @@ extension Desk {
   func rehear(_ selected: UUID? = nil, inCapsule requested: Bool = false, level:EditLevel?=nil) {
     guard !recordingBusy, !confirming, !panelEditing, (!editing || draft==learningBase), historyDraft == nil, let id=selected ?? latestReplayID else { return }
     let origin: Page = selected != nil || lastID == nil ? .history : .dictate
-    let inCapsule=requested && origin == .dictate
+    let inCapsule=requested && options.showCapsule && origin == .dictate
     if origin == .history && !canPickHistory(id) { return }
     if let previous=rehearing, previous.recordID==id, previous.origin==origin, previous.stage == .working {
       if previous.inCapsule { onChange?() } else { openPage?(origin) }; return

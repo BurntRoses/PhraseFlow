@@ -19,9 +19,11 @@ struct PanelStudio: View {
   private func preview(height: CGFloat) -> some View {
     VStack(spacing:0) {
       HStack {
-        PanelTitle(title:"实时预览"); Spacer()
+        Toggle("显示听写悬浮窗", isOn:$d.options.showCapsule).toggleStyle(.switch).fixedSize()
+          .help("关闭后，结束听写时直接定稿。")
+        Spacer()
         Button { d.previewing.toggle() } label: { Label(d.previewing ? "收起屏幕预览" : "在屏幕上预览", systemImage:d.previewing ? "rectangle.inset.filled" : "macwindow") }
-          .deskAction().disabled(d.phase != .idle && !d.previewing)
+          .deskAction().disabled(!d.options.showCapsule || (d.phase != .idle && !d.previewing))
       }.padding(.horizontal,Layout.inset).padding(.top,8)
       GeometryReader { g in
         // A fixed scale for the available viewport keeps all width changes visible, even in a narrow window.
@@ -60,7 +62,7 @@ struct PanelStudio: View {
       fold("大小与位置", symbol:"arrow.up.left.and.arrow.down.right", summary:"\(Int(look.width)) pt · \(look.position.rawValue)", isOpen:$dimensions) {
         segment("位置", $d.options.appearance.position, Placement.allCases) { $0.rawValue }
         row("自定位置") {
-          Button("拖动定位") { d.previewing = true }.deskAction().disabled(d.phase != .idle).help("拖动屏幕上悬浮窗顶部的横条，松开保存位置")
+          Button("拖动定位") { d.previewing = true }.deskAction().disabled(!d.options.showCapsule || d.phase != .idle).help("拖动屏幕上悬浮窗顶部的横条，松开保存位置")
           Button("还原位置") { d.options.appearance.anchors.removeAll() }.deskAction().disabled(look.anchors.isEmpty)
         }
         slider("宽度", $d.options.appearance.width,340...640,2,"pt")

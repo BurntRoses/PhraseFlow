@@ -21,7 +21,7 @@ struct GesturePreferences:View {
     })
     return HStack {Text(title);Spacer();Picker(title,selection:choice) {
       Text(d.options.autoInsert ? "直接输入" : "直接定稿").tag(StopChoice.direct)
-      Text("先审阅").tag(StopChoice.review)
+      if d.options.showCapsule { Text("先审阅").tag(StopChoice.review) }
       if !hold {Text("关闭短按").tag(StopChoice.off)}
     }.labelsHidden().frame(width:118).keyCue() }.frame(minHeight:Layout.row)
   }
