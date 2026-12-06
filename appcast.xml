@@ -2,17 +2,17 @@
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
 --><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
  <channel><title>如流 · PhraseFlow</title><link>https://github.com/BurntRoses/PhraseFlow</link><description>macOS</description>
-  <item><title>如流 1.1.10</title><pubDate>Sat, 05 Dec 2026 16:50:56 +0000</pubDate>
-   <sparkle:version>41</sparkle:version><sparkle:shortVersionString>1.1.10</sparkle:shortVersionString><sparkle:minimumUpdateVersion>21</sparkle:minimumUpdateVersion><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-   <description sparkle:descriptionFormat="plain-text">加强精简口语和分点整理。历史记录可调整强度、重新整理文字或从录音重新生成。切换窗口后，支持的编辑器可将听写写回最初的输入框。</description>
-   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.10/PhraseFlow.dmg" type="application/octet-stream" length="157542396" sparkle:edSignature="OcG5XmwGRAQV7VLFyTES4jYH29lr0eQj2/tIFLcb+wEMy7Js4VUoMG2B0OCW76Br9DwXUx5AlwMhZNCxTuwMCg=="></enclosure>
-   <sparkle:deltas><enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.10/PhraseFlow-40-41.delta" type="application/octet-stream" length="751410" sparkle:deltaFrom="40" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:edSignature="/FFEKFdM+WzmrPEsz5sFfMj6TTaVRyu963sJ+HVVuxnQFBytbn54SyuKnVxJNlqCkjmNqqLDlHVuaTsX9AymDg=="></enclosure><enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.10/PhraseFlow-39-41.delta" type="application/octet-stream" length="866038" sparkle:deltaFrom="39" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:edSignature="ADqjg/wQJBvBpiynghvo0lfJWOtyOYS+bVyWs3FNuec7Z7oFJKNx4z3jdgBQhWMbEalfAfaeLTfgABWNt66YDg=="></enclosure></sparkle:deltas>
+  <item><title>如流 1.2.0</title><pubDate>Sun, 06 Dec 2026 07:42:58 +0000</pubDate>
+   <sparkle:version>42</sparkle:version><sparkle:shortVersionString>1.2.0</sparkle:shortVersionString><sparkle:minimumUpdateVersion>21</sparkle:minimumUpdateVersion><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+   <description sparkle:descriptionFormat="plain-text">开始时有输入框，切走后仍优先写回原处；开始时没有输入框，则使用按结束键时的输入框。设置中可关闭听写悬浮窗，直接输入。</description>
+   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.2.0/PhraseFlow.dmg" type="application/octet-stream" length="157489485" sparkle:edSignature="kTCPjTqjuy8jDYyxSIJ3ugICiJxsiEEg3WQ5xzsFkunKOrfLwJgQompyQ9ap5lk65XV6QZ0J5I5q/8XLzy0nDA=="></enclosure>
+   <sparkle:deltas><enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.2.0/PhraseFlow-41-42.delta" type="application/octet-stream" length="732286" sparkle:deltaFrom="41" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:edSignature="OXNhYGTk13tJUOBG6fgkiB9G5hI2XHuGbHrr35KQYD2cQOBDA1tzPG2XYH9touMrmVr4hsX2SDmQDjeNjM8GAg=="></enclosure><enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.2.0/PhraseFlow-40-42.delta" type="application/octet-stream" length="927046" sparkle:deltaFrom="40" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:edSignature="y02VDmA2OhhQPTUflW1+zN9tKNW7gfQRblPzyyCaIiTPCqRo3EoRuHkWfW+dF1f1BwnU0c3/KlcozQBd5CMLBg=="></enclosure><enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.2.0/PhraseFlow-39-42.delta" type="application/octet-stream" length="1025198" sparkle:deltaFrom="39" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:edSignature="uE9ZGUXuf/CpgQU6EL/VO29TVDeSHtXKTJYdeAwCnEC3CTZ7Ay9sEXE11RWFSUnwgDUR8pT9T72gA7jzzb73CQ=="></enclosure></sparkle:deltas>
   </item>
   <item><title>如流 1.1.2</title><sparkle:version>33</sparkle:version><sparkle:shortVersionString>1.1.2</sparkle:shortVersionString><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
    <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.2/Shengru.dmg" type="application/octet-stream" length="157412298" sparkle:edSignature="45VxgS+ynANPnVyaFsnF3A+gchs8tVR56jQoRAsBnJpvmYx2OK1v6W6y6Rp8K/va1iOuDl6vcYAeJJObgGa8AQ=="></enclosure>
   </item>
  </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 48JYGRGh+2MiuG30gA87I2qwMqd5wHXywEH5txo2jDPxhdzvF/qXeG/uGpqMtl0oHNUMaYAbWXNYOHLUSSjtCw==
-length: 2596
+edSignature: vwAfGu0yXSV8BVBLY+DTVNQbIhtppiaLoMGjA6p3yMEJt/yW6paXVOW8glw//td1b89FttB8ztKZ6r+tgTLvCA==
+length: 2925
 -->
