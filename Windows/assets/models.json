@@ -1,0 +1,148 @@
+[
+  {
+    "id": "extended",
+    "title": "均衡听写",
+    "archive": "sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05",
+    "size": 133895831,
+    "sha256": "0a92b798bd6801c333c7ce8aebf5ba769bfe7f3f3511699a67837b2288428603",
+    "files": {
+      "bpe.model": {
+        "member": "bpe.model",
+        "sha256": "f87a38025a5fdd1e4e9591f6a44bb81295097ce0b80df6f4ab9f44e52c64ca5f"
+      },
+      "decoder.onnx": {
+        "member": "decoder.onnx",
+        "sha256": "a1cbc9eac2d5e3fb6617a218c67ad6daaa7f4e0fd225f08b2c22ab0413c8c257"
+      },
+      "encoder.onnx": {
+        "member": "encoder.int8.onnx",
+        "sha256": "017e3cf23097302dbc57ebd72cf4a209cf55c367920669e2d9ce9c0381a96ddd"
+      },
+      "joiner.onnx": {
+        "member": "joiner.int8.onnx",
+        "sha256": "aedb7fa697b2ab43f20499826fff7c997eea7d67db77be97769aeeeb726e63b3"
+      },
+      "tokens.txt": {
+        "member": "tokens.txt",
+        "sha256": "b818a60878b9aae978cbb8ad594acbd403d76d1af2e31ef4197c84e2dbdba27c"
+      }
+    },
+    "assetId": 460927089
+  },
+  {
+    "id": "standard",
+    "title": "快速听写",
+    "archive": "sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05",
+    "size": 133895136,
+    "sha256": "fa5f63d618e5a01526e275a358bb7772e403f84808a4769fba52cffd8160bf74",
+    "files": {
+      "bpe.model": {
+        "member": "bpe.model",
+        "sha256": "f87a38025a5fdd1e4e9591f6a44bb81295097ce0b80df6f4ab9f44e52c64ca5f"
+      },
+      "decoder.onnx": {
+        "member": "decoder.onnx",
+        "sha256": "a1cbc9eac2d5e3fb6617a218c67ad6daaa7f4e0fd225f08b2c22ab0413c8c257"
+      },
+      "encoder.onnx": {
+        "member": "encoder.int8.onnx",
+        "sha256": "908596dcc137a73b95be908ca55e88caa1b3dbbe8027c171615f4b0609c5eb1e"
+      },
+      "joiner.onnx": {
+        "member": "joiner.int8.onnx",
+        "sha256": "aedb7fa697b2ab43f20499826fff7c997eea7d67db77be97769aeeeb726e63b3"
+      },
+      "tokens.txt": {
+        "member": "tokens.txt",
+        "sha256": "b818a60878b9aae978cbb8ad594acbd403d76d1af2e31ef4197c84e2dbdba27c"
+      }
+    },
+    "assetId": 460926925
+  },
+  {
+    "id": "long",
+    "title": "长句听写",
+    "archive": "sherpa-onnx-x-asr-1920ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05",
+    "size": 133894723,
+    "sha256": "fdae310438a22e4acba3ae8280320d25365e66da269fcac2a906c98c51e705e4",
+    "files": {
+      "bpe.model": {
+        "member": "bpe.model",
+        "sha256": "f87a38025a5fdd1e4e9591f6a44bb81295097ce0b80df6f4ab9f44e52c64ca5f"
+      },
+      "decoder.onnx": {
+        "member": "decoder.onnx",
+        "sha256": "a1cbc9eac2d5e3fb6617a218c67ad6daaa7f4e0fd225f08b2c22ab0413c8c257"
+      },
+      "encoder.onnx": {
+        "member": "encoder.int8.onnx",
+        "sha256": "32b64cc521a975bf0af51e74531a55477fafd00a5381b2c3398ac4f87d898f90"
+      },
+      "joiner.onnx": {
+        "member": "joiner.int8.onnx",
+        "sha256": "aedb7fa697b2ab43f20499826fff7c997eea7d67db77be97769aeeeb726e63b3"
+      },
+      "tokens.txt": {
+        "member": "tokens.txt",
+        "sha256": "b818a60878b9aae978cbb8ad594acbd403d76d1af2e31ef4197c84e2dbdba27c"
+      }
+    },
+    "assetId": 460926869
+  },
+  {
+    "id": "precision",
+    "title": "全精度中英听写",
+    "archive": "sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-punct-2026-06-05",
+    "size": 584119349,
+    "sha256": "96bd82b638a64068ea80913779cad0a196f60bf9d16aa94770ec894ad7d61753",
+    "files": {
+      "bpe.model": {
+        "member": "bpe.model",
+        "sha256": "f87a38025a5fdd1e4e9591f6a44bb81295097ce0b80df6f4ab9f44e52c64ca5f"
+      },
+      "decoder.onnx": {
+        "member": "decoder.onnx",
+        "sha256": "a1cbc9eac2d5e3fb6617a218c67ad6daaa7f4e0fd225f08b2c22ab0413c8c257"
+      },
+      "encoder.onnx": {
+        "member": "encoder.onnx",
+        "sha256": "0215a92acf189a9da3b9d0f44a683ad8240e8d90b8bd3f7b7fa275bbd8322981"
+      },
+      "joiner.onnx": {
+        "member": "joiner.onnx",
+        "sha256": "c4e598c15343e5546ea8533b34512302dfbf4e11fc4a77b7cfcdb4c918f4f16a"
+      },
+      "tokens.txt": {
+        "member": "tokens.txt",
+        "sha256": "b818a60878b9aae978cbb8ad594acbd403d76d1af2e31ef4197c84e2dbdba27c"
+      }
+    },
+    "assetId": 460927159
+  },
+  {
+    "id": "mandarinXL",
+    "title": "普通话大模型",
+    "archive": "sherpa-onnx-streaming-zipformer-zh-xlarge-int8-2025-06-30",
+    "size": 597755927,
+    "sha256": "30437d84dc4861740d40166212ab05f3728945443d53691620075c4031fb88e1",
+    "files": {
+      "decoder.onnx": {
+        "member": "decoder.onnx",
+        "sha256": "8f9c903da2818f207304a3f30b9eeb30028e30398f333c1e95e12c97704173e6"
+      },
+      "tokens.txt": {
+        "member": "tokens.txt",
+        "sha256": "6722bd1585f46f84456b29c3550a343a3cc375b971645773c02ed8e0b4e2405c"
+      },
+      "joiner.onnx": {
+        "member": "joiner.int8.onnx",
+        "sha256": "f76ffce14b6ef80098cfdbce8846896ff68133970abc314eafab632f910df0d7"
+      },
+      "encoder.onnx": {
+        "member": "encoder.int8.onnx",
+        "sha256": "f2c543a0330e1ed0bd09c82e4ae7d3f1cbee10a15feca638fcc4f88083a36b8a"
+      }
+    },
+    "assetId": 268606710
+  }
+]

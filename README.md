@@ -6,13 +6,16 @@
 
 **听得懂你的话，也记得住你的用词。**
 
-如流是一款面向 macOS 的离线中英文语音输入工具。按下快捷键即可在光标处听写，自然说话，直接成文。通过上下文校对、个人词库和听写记忆，如流逐渐熟悉你的姓名、专业术语及日常用词，减少反复纠正同一个词的麻烦。
+如流是一款面向 macOS 和 Windows 的离线中英文语音输入工具。按下快捷键即可在光标处听写，自然说话，直接成文。通过上下文校对、个人词库和听写记忆，如流逐渐熟悉你的姓名、专业术语及日常用词，减少反复纠正同一个词的麻烦。
 
 从日常聊天、邮件和工作文档，到学术写作与代码辅助输入，语音识别、文本整理和个性化记忆均在本机完成。
 
-[**下载 Mac 版（DMG）**](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.2.1/PhraseFlow.dmg) · [版本说明](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.2.1) · [全部版本](https://github.com/BurntRoses/PhraseFlow/releases)
+| 平台 | 下载 | 使用说明 |
+| --- | --- | --- |
+| macOS 14+ · Apple 芯片及 Intel | [Mac 版（DMG）](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.2.1/PhraseFlow.dmg) | [版本说明](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.2.1) |
+| Windows 11 · x64 | [Windows 便携版（ZIP）](https://github.com/BurntRoses/PhraseFlow/releases/download/windows-v1.2.1/PhraseFlow-Windows-x64-portable.zip) | [启动、快捷键与数据位置](Windows/README.md) |
 
-支持 macOS 14 及以上版本，兼容 Apple 芯片与 Intel Mac。内置中英文识别模型，安装即可离线听写。
+两版均内置中英文模型。下文的快捷键、权限和安装步骤以 macOS 为例。
 
 <img src="docs/frost.png" width="472" alt="如流听写悬浮窗">
 

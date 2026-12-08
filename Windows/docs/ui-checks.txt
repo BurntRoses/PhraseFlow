@@ -1,0 +1,69 @@
+offline first launch
+drawn privacy switch retains OS toggle semantics and persists
+first-run choice persisted without recording
+four macOS workspace destinations
+听写 page
+idle actions on screen
+test mode cannot open microphone
+idle signature is a small nine-bar mark, not a panel-sized illustration
+file import stays secondary to the dictation action
+navigation ink remains legible after theme change: Light
+navigation ink remains legible after theme change: Dark
+compact dictation keeps both actions without the idle mark
+desk arrangement changes the stored default
+历史 page
+词库 page
+drawn lexicon selector applies the chosen catalog and restores all
+live dictionary search retains input
+hidden builtin can be restored and persists
+设置 page
+settings / 听写
+settings / 悬浮窗
+drawn glaze swatch persists the actual capsule palette
+drawn stepper increases the saved capsule type size
+number editor retains range semantics and decrement
+settings / 模型
+model sheet labels the real language, window and built-in model
+settings / 权限与记录
+settings / 关于
+WAV enters review
+review text starts at the left paper inset, not centered on its content
+audio review did not activate the capsule
+the capsule grip separates a 26 by 3 mark from a non-focusing drag strip
+drag moves the capsule only and does not write settings mid-gesture
+cancelling a drag returns to the former position
+drop persists a relative work-area anchor and refresh does not snap the capsule back
+reset restores the default anchor without changing the draft or focus
+cancelling capsule edit restores original and previous workspace focus
+inline Done updates a multiline draft without saving or delivering
+stale capsule edit retains both drafts
+editing retains textbox
+one undo; keyboard focus returns to editor
+both compact review actions remain visible
+discard defaults to keeping draft
+dismissing discard preserves draft
+confirmed history and audio survive reload
+history has one contextual toolbar
+history edits in place without a floating window
+history header and metadata do not jump on entering a one-record draft
+search during editing pins the real record without replacing the text buffer
+unchanged history has no comparison button
+changed history exposes one comparison control beside Save
+toggling comparison keeps the draft
+save shortcut is editor-scoped; plain Enter remains a newline
+the revision also marks removed text, independently of color
+short mixed-language corrections keep the entire original sentence
+long comparison does not slice a Latin word or identifier
+compact history editor keeps footer actions visible
+compact history keeps the comparison heading above the fixed actions
+independent replay preserves original
+discard returns to the same saved record
+last edit saved in place with new text retention disabled
+history opens current record even when the displayed row has changed
+history reformat uses saved text and previews decoder punctuation without committing
+undo restores previous format and checked menu item
+saving arranged history preserves its source for future levels
+stale history edit preserves both versions
+disabled history retains no new audio or text
+record chooser uses two independent file dictations
+arrows and record menu select existing records without editing

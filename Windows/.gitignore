@@ -1,0 +1,24 @@
+# Build outputs, downloaded models and release packages
+artifacts/
+**/bin/
+**/obj/
+*.zip
+*.msix
+*.onnx
+*.tar.bz2
+
+# Machine-local state, recordings and signing material
+.vs/
+*.user
+*.wav
+/Audio/
+/Spool/
+/library.json
+/settings.json
+*.pfx
+*.p12
+*.snk
+
+# Python tooling
+__pycache__/
+*.pyc

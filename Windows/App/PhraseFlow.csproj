@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType><TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion><SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
+    <UseWinUI>true</UseWinUI><WindowsPackageType>None</WindowsPackageType><EnableMsixTooling>false</EnableMsixTooling>
+    <PlatformTarget>x64</PlatformTarget><Platforms>x64</Platforms><RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>brand.ico</ApplicationIcon><AssemblyName>PhraseFlow</AssemblyName>
+    <Version>1.2.1</Version><InformationalVersion>1.2.1-windows.local</InformationalVersion><Product>如流 · PhraseFlow</Product>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <!-- The unpackaged WinUI compiler emits these two files into TargetDir, not the
+       SDK's normal publish item list. They must be copied after every publish. -->
+  <Target Name="PublishWinUIResources" AfterTargets="Publish">
+    <Copy SourceFiles="$(TargetDir)App.xbf;$(TargetDir)$(AssemblyName).pri" DestinationFolder="$(PublishDir)" />
+  </Target>
+  <Target Name="CheckOfflinePayload" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('../artifacts/native/PhraseFlowCore.dll') or !Exists('../artifacts/Speech/encoder.onnx') or !Exists('../../源码/Resources/Vocabulary/catalog.tsv')" Text="Offline payload incomplete. Run Windows/tools/prepare_assets.py and Windows/tools/build_core.py first." />
+  </Target>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.3.0" />
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+    <Content Include="../../源码/Resources/Vocabulary/**/*" Link="Vocabulary/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../源码/Resources/Licenses/**/*" Link="Licenses/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../assets/Licenses/**/*" Link="Licenses/Windows/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../assets/models.json" Link="models.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../docs/icon.png" Link="brand.png" CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
+    <Content Include="brand.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../artifacts/native/*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../artifacts/Speech/*.*" Link="Speech/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

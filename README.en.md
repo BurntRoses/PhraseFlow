@@ -6,13 +6,16 @@
 
 **Offline dictation that learns your vocabulary.**
 
-PhraseFlow brings Chinese and English voice typing to macOS. Start speaking at the cursor with a shortcut, then insert your words immediately or review them first. Context-aware corrections, a personal vocabulary, and dictation memory help PhraseFlow become familiar with the names and specialized terms you use, reducing repeated corrections.
+PhraseFlow brings offline Chinese and English voice typing to macOS and Windows. Start speaking at the cursor with a shortcut, then insert your words immediately or review them first. Context-aware corrections, a personal vocabulary, and dictation memory help PhraseFlow become familiar with the names and specialized terms you use, reducing repeated corrections.
 
 From everyday messages and emails to work documents, academic writing, and coding assistance, recognition, text refinement, and personalized memory all run locally.
 
-[**Download for Mac (DMG)**](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.2.1/PhraseFlow.dmg) · [Release notes](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.2.1) · [All releases](https://github.com/BurntRoses/PhraseFlow/releases)
+| Platform | Download | Guide |
+| --- | --- | --- |
+| macOS 14+ · Apple silicon and Intel | [Mac disk image (DMG)](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.2.1/PhraseFlow.dmg) | [Release notes](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.2.1) |
+| Windows 11 · x64 | [Windows portable ZIP](https://github.com/BurntRoses/PhraseFlow/releases/download/windows-v1.2.1/PhraseFlow-Windows-x64-portable.zip) | Extract the entire ZIP and open `PhraseFlow.exe`. [Windows guide (中文)](Windows/README.md) |
 
-Requires macOS 14 or later. Supports Apple silicon and Intel Macs. The bundled bilingual recognition model works offline immediately after installation.
+Both editions include the bilingual offline model. The shortcuts, permissions and installation steps below are for macOS.
 
 <img src="docs/frost.png" width="472" alt="PhraseFlow floating dictation window">
 

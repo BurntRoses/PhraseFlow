@@ -1,0 +1,315 @@
+<Application x:Class="PhraseFlow.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="using:Microsoft.UI.Xaml.Controls">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries><controls:XamlControlsResources/></ResourceDictionary.MergedDictionaries>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="PFCanvas" Color="#F4F5F4"/>
+          <SolidColorBrush x:Key="PFPaper" Color="#FEFEFE"/>
+          <SolidColorBrush x:Key="PFSide" Color="#F3F4F3"/>
+          <SolidColorBrush x:Key="PFHair" Color="#DEDFDE"/>
+          <SolidColorBrush x:Key="PFInk" Color="#272827"/>
+          <SolidColorBrush x:Key="PFSub" Color="#626662"/>
+          <SolidColorBrush x:Key="PFAccent" Color="#236F5A"/>
+          <SolidColorBrush x:Key="PFSelected" Color="#D6DFDC"/>
+          <SolidColorBrush x:Key="PFSelectedInk" Color="#12654E"/>
+          <SolidColorBrush x:Key="PFTool" Color="#F6F6F6"/>
+          <SolidColorBrush x:Key="PFHover" Color="#ECEDEC"/>
+          <SolidColorBrush x:Key="PFDown" Color="#E0E3E1"/>
+          <SolidColorBrush x:Key="PFPressInk" Color="#202521"/>
+          <SolidColorBrush x:Key="PFTab" Color="#E4E5E4"/>
+          <SolidColorBrush x:Key="PFTabOn" Color="#C9CBC9"/>
+          <SolidColorBrush x:Key="PFField" Color="#F1F5F3"/>
+          <SolidColorBrush x:Key="PFFieldOver" Color="#ECF1EE"/>
+          <SolidColorBrush x:Key="PFFocus" Color="#508878"/>
+          <SolidColorBrush x:Key="PFPrimary" Color="#106E59"/>
+          <SolidColorBrush x:Key="PFPrimaryOver" Color="#0D604E"/>
+          <SolidColorBrush x:Key="PFPrimaryDown" Color="#0C5143"/>
+          <SolidColorBrush x:Key="PFPrimaryText" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="PFAddedInk" Color="#126B51"/>
+          <SolidColorBrush x:Key="PFRemovedInk" Color="#A9313C"/>
+          <SolidColorBrush x:Key="PFPanelEdge" Color="Transparent"/>
+          <SolidColorBrush x:Key="PFSearchFill" Color="#E9EAE9"/>
+          <SolidColorBrush x:Key="PFRailEdge" Color="#E9EBE9"/>
+          <SolidColorBrush x:Key="PFPickerFill" Color="#E9EAE9"/>
+          <StaticResource x:Key="PFTabInk" ResourceKey="PFInk"/>
+          <StaticResource x:Key="TextControlBackground" ResourceKey="PFField"/>
+          <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="PFFieldOver"/>
+          <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="PFField"/>
+          <StaticResource x:Key="TextControlBorderBrush" ResourceKey="PFHair"/>
+          <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="PFFocus"/>
+          <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="PFFocus"/>
+          <StaticResource x:Key="TextControlForeground" ResourceKey="PFInk"/>
+          <StaticResource x:Key="TextControlPlaceholderForeground" ResourceKey="PFSub"/>
+          <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="PFPrimary"/>
+          <StaticResource x:Key="ToggleSwitchFillOnPointerOver" ResourceKey="PFPrimaryOver"/>
+          <StaticResource x:Key="ToggleSwitchFillOnPressed" ResourceKey="PFPrimaryDown"/>
+          <StaticResource x:Key="ToggleSwitchStrokeOn" ResourceKey="PFPrimary"/>
+          <StaticResource x:Key="ToggleSwitchStrokeOnPointerOver" ResourceKey="PFPrimaryOver"/>
+          <StaticResource x:Key="ToggleSwitchStrokeOnPressed" ResourceKey="PFPrimaryDown"/>
+          <StaticResource x:Key="ToggleSwitchKnobFillOn" ResourceKey="PFPrimaryText"/>
+          <StaticResource x:Key="ToggleSwitchKnobFillOnPointerOver" ResourceKey="PFPrimaryText"/>
+          <StaticResource x:Key="ToggleSwitchKnobFillOnPressed" ResourceKey="PFPrimaryText"/>
+          <StaticResource x:Key="ComboBoxBackground" ResourceKey="PFTool"/>
+          <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="PFHover"/>
+          <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="PFHair"/>
+          <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
+          <LinearGradientBrush x:Key="PFGlazedPaper" StartPoint="0,1" EndPoint="1,0"><GradientStop Offset="0" Color="#FEFEFE"/><GradientStop Offset="0.58" Color="#FAFCFB"/><GradientStop Offset="1" Color="#ECF5F1"/></LinearGradientBrush>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Default">
+          <SolidColorBrush x:Key="PFCanvas" Color="#1E1F1F"/>
+          <SolidColorBrush x:Key="PFPaper" Color="#2A2B2B"/>
+          <SolidColorBrush x:Key="PFSide" Color="#1C1D1D"/>
+          <SolidColorBrush x:Key="PFHair" Color="#3F4040"/>
+          <SolidColorBrush x:Key="PFInk" Color="#DFE0E0"/>
+          <SolidColorBrush x:Key="PFSub" Color="#ABADAD"/>
+          <SolidColorBrush x:Key="PFAccent" Color="#74DFBD"/>
+          <SolidColorBrush x:Key="PFSelected" Color="#2A3934"/>
+          <SolidColorBrush x:Key="PFSelectedInk" Color="#74DFBD"/>
+          <SolidColorBrush x:Key="PFTool" Color="#252626"/>
+          <SolidColorBrush x:Key="PFHover" Color="#363838"/>
+          <SolidColorBrush x:Key="PFDown" Color="#414443"/>
+          <SolidColorBrush x:Key="PFPressInk" Color="#F2F3F3"/>
+          <SolidColorBrush x:Key="PFTab" Color="#262727"/>
+          <SolidColorBrush x:Key="PFTabOn" Color="#444646"/>
+          <SolidColorBrush x:Key="PFField" Color="#2F3533"/>
+          <SolidColorBrush x:Key="PFFieldOver" Color="#313936"/>
+          <SolidColorBrush x:Key="PFFocus" Color="#618D7F"/>
+          <SolidColorBrush x:Key="PFPrimary" Color="#37DDB7"/>
+          <SolidColorBrush x:Key="PFPrimaryOver" Color="#66E6C8"/>
+          <SolidColorBrush x:Key="PFPrimaryDown" Color="#2CC7A2"/>
+          <SolidColorBrush x:Key="PFPrimaryText" Color="#102821"/>
+          <SolidColorBrush x:Key="PFAddedInk" Color="#74DFBD"/>
+          <SolidColorBrush x:Key="PFRemovedInk" Color="#FF828B"/>
+          <SolidColorBrush x:Key="PFPanelEdge" Color="Transparent"/>
+          <SolidColorBrush x:Key="PFSearchFill" Color="#292A2A"/>
+          <SolidColorBrush x:Key="PFRailEdge" Color="#363838"/>
+          <SolidColorBrush x:Key="PFPickerFill" Color="#323333"/>
+          <StaticResource x:Key="PFTabInk" ResourceKey="PFInk"/>
+          <StaticResource x:Key="TextControlBackground" ResourceKey="PFField"/>
+          <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="PFFieldOver"/>
+          <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="PFField"/>
+          <StaticResource x:Key="TextControlBorderBrush" ResourceKey="PFHair"/>
+          <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="PFFocus"/>
+          <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="PFFocus"/>
+          <StaticResource x:Key="TextControlForeground" ResourceKey="PFInk"/>
+          <StaticResource x:Key="TextControlPlaceholderForeground" ResourceKey="PFSub"/>
+          <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="PFPrimary"/>
+          <StaticResource x:Key="ToggleSwitchFillOnPointerOver" ResourceKey="PFPrimaryOver"/>
+          <StaticResource x:Key="ToggleSwitchFillOnPressed" ResourceKey="PFPrimaryDown"/>
+          <StaticResource x:Key="ToggleSwitchStrokeOn" ResourceKey="PFPrimary"/>
+          <StaticResource x:Key="ToggleSwitchStrokeOnPointerOver" ResourceKey="PFPrimaryOver"/>
+          <StaticResource x:Key="ToggleSwitchStrokeOnPressed" ResourceKey="PFPrimaryDown"/>
+          <StaticResource x:Key="ToggleSwitchKnobFillOn" ResourceKey="PFPrimaryText"/>
+          <StaticResource x:Key="ToggleSwitchKnobFillOnPointerOver" ResourceKey="PFPrimaryText"/>
+          <StaticResource x:Key="ToggleSwitchKnobFillOnPressed" ResourceKey="PFPrimaryText"/>
+          <StaticResource x:Key="ComboBoxBackground" ResourceKey="PFTool"/>
+          <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="PFHover"/>
+          <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="PFHair"/>
+          <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
+          <LinearGradientBrush x:Key="PFGlazedPaper" StartPoint="0,1" EndPoint="1,0"><GradientStop Offset="0" Color="#2A2B2B"/><GradientStop Offset="0.58" Color="#2B2E2D"/><GradientStop Offset="1" Color="#2F3A36"/></LinearGradientBrush>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+          <SolidColorBrush x:Key="PFCanvas" Color="{ThemeResource SystemColorWindowColor}"/>
+          <SolidColorBrush x:Key="PFPaper" Color="{ThemeResource SystemColorWindowColor}"/>
+          <SolidColorBrush x:Key="PFSide" Color="{ThemeResource SystemColorWindowColor}"/>
+          <SolidColorBrush x:Key="PFHair" Color="{ThemeResource SystemColorWindowTextColor}"/>
+          <SolidColorBrush x:Key="PFInk" Color="{ThemeResource SystemColorWindowTextColor}"/>
+          <SolidColorBrush x:Key="PFSub" Color="{ThemeResource SystemColorWindowTextColor}"/>
+          <SolidColorBrush x:Key="PFAccent" Color="{ThemeResource SystemColorHighlightColor}"/>
+          <SolidColorBrush x:Key="PFSelected" Color="{ThemeResource SystemColorHighlightColor}"/>
+          <SolidColorBrush x:Key="PFSelectedInk" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+          <SolidColorBrush x:Key="PFTool" Color="{ThemeResource SystemColorWindowColor}"/>
+          <SolidColorBrush x:Key="PFHover" Color="{ThemeResource SystemColorHighlightColor}"/>
+          <SolidColorBrush x:Key="PFDown" Color="{ThemeResource SystemColorHighlightColor}"/>
+          <SolidColorBrush x:Key="PFPressInk" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+          <SolidColorBrush x:Key="PFTab" Color="{ThemeResource SystemColorWindowColor}"/>
+          <SolidColorBrush x:Key="PFTabOn" Color="{ThemeResource SystemColorHighlightColor}"/>
+          <SolidColorBrush x:Key="PFField" Color="{ThemeResource SystemColorWindowColor}"/>
+          <SolidColorBrush x:Key="PFFieldOver" Color="{ThemeResource SystemColorWindowColor}"/>
+          <SolidColorBrush x:Key="PFFocus" Color="{ThemeResource SystemColorHighlightColor}"/>
+          <SolidColorBrush x:Key="PFPrimary" Color="{ThemeResource SystemColorHighlightColor}"/>
+          <SolidColorBrush x:Key="PFPrimaryOver" Color="{ThemeResource SystemColorHighlightColor}"/>
+          <SolidColorBrush x:Key="PFPrimaryDown" Color="{ThemeResource SystemColorHighlightColor}"/>
+          <SolidColorBrush x:Key="PFPrimaryText" Color="{ThemeResource SystemColorHighlightTextColor}"/>
+          <SolidColorBrush x:Key="PFAddedInk" Color="{ThemeResource SystemColorWindowTextColor}"/>
+          <SolidColorBrush x:Key="PFRemovedInk" Color="{ThemeResource SystemColorWindowTextColor}"/>
+          <SolidColorBrush x:Key="PFPanelEdge" Color="{ThemeResource SystemColorWindowTextColor}"/>
+          <SolidColorBrush x:Key="PFSearchFill" Color="{ThemeResource SystemColorWindowColor}"/>
+          <SolidColorBrush x:Key="PFRailEdge" Color="{ThemeResource SystemColorWindowTextColor}"/>
+          <SolidColorBrush x:Key="PFPickerFill" Color="{ThemeResource SystemColorWindowColor}"/>
+          <StaticResource x:Key="PFTabInk" ResourceKey="PFSelectedInk"/>
+          <StaticResource x:Key="TextControlBackground" ResourceKey="PFField"/>
+          <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="PFFieldOver"/>
+          <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="PFField"/>
+          <StaticResource x:Key="TextControlBorderBrush" ResourceKey="PFHair"/>
+          <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="PFFocus"/>
+          <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="PFFocus"/>
+          <StaticResource x:Key="TextControlForeground" ResourceKey="PFInk"/>
+          <StaticResource x:Key="TextControlPlaceholderForeground" ResourceKey="PFSub"/>
+          <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="PFPrimary"/>
+          <StaticResource x:Key="ToggleSwitchFillOnPointerOver" ResourceKey="PFPrimaryOver"/>
+          <StaticResource x:Key="ToggleSwitchFillOnPressed" ResourceKey="PFPrimaryDown"/>
+          <StaticResource x:Key="ToggleSwitchStrokeOn" ResourceKey="PFPrimary"/>
+          <StaticResource x:Key="ToggleSwitchStrokeOnPointerOver" ResourceKey="PFPrimaryOver"/>
+          <StaticResource x:Key="ToggleSwitchStrokeOnPressed" ResourceKey="PFPrimaryDown"/>
+          <StaticResource x:Key="ToggleSwitchKnobFillOn" ResourceKey="PFPrimaryText"/>
+          <StaticResource x:Key="ToggleSwitchKnobFillOnPointerOver" ResourceKey="PFPrimaryText"/>
+          <StaticResource x:Key="ToggleSwitchKnobFillOnPressed" ResourceKey="PFPrimaryText"/>
+          <StaticResource x:Key="ComboBoxBackground" ResourceKey="PFTool"/>
+          <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="PFHover"/>
+          <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="PFHair"/>
+          <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
+          <LinearGradientBrush x:Key="PFGlazedPaper" StartPoint="0,1" EndPoint="1,0"><GradientStop Offset="0" Color="{ThemeResource SystemColorWindowColor}"/><GradientStop Offset="0.58" Color="{ThemeResource SystemColorWindowColor}"/><GradientStop Offset="1" Color="{ThemeResource SystemColorWindowColor}"/></LinearGradientBrush>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <FontFamily x:Key="PFType">Segoe UI Variable Text, Noto Sans SC, Microsoft YaHei UI</FontFamily>
+      <Style x:Key="PFBody" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource PFType}"/><Setter Property="Foreground" Value="{ThemeResource PFInk}"/></Style>
+      <Style x:Key="PFCanvasStyle" TargetType="Grid">
+        <Setter Property="Background" Value="{ThemeResource PFCanvas}"/>
+      </Style>
+      <Style x:Key="PFGlyphInk" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource PFInk}"/></Style>
+      <Style x:Key="PFGlyphActive" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource PFSelectedInk}"/></Style>
+      <Style x:Key="PFGlyphPrimary" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource PFPrimaryText}"/></Style>
+      <Style x:Key="PFGlyphSub" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource PFSub}"/></Style>
+      <Style x:Key="PFGlyphAccent" TargetType="Path"><Setter Property="Stroke" Value="{ThemeResource PFAccent}"/></Style>
+      <Style x:Key="PFGlyphSwatchLight" TargetType="Path"><Setter Property="Stroke" Value="#FFF9FFFB"/></Style>
+      <Style x:Key="PFGlyphSwatchDark" TargetType="Path"><Setter Property="Stroke" Value="#FF142B20"/></Style>
+      <Style x:Key="PFAmplitude" TargetType="Rectangle"><Setter Property="Fill" Value="{ThemeResource PFAccent}"/></Style>
+      <Style x:Key="PFRule" TargetType="Border"><Setter Property="Background" Value="{ThemeResource PFHair}"/></Style>
+      <Style x:Key="PFHint" TargetType="TextBlock" BasedOn="{StaticResource PFBody}">
+        <Setter Property="Foreground" Value="{ThemeResource PFSub}"/>
+      </Style>
+      <Style x:Key="PFNavLabelOn" TargetType="TextBlock" BasedOn="{StaticResource PFBody}"><Setter Property="Foreground" Value="{ThemeResource PFSelectedInk}"/></Style>
+      <Style x:Key="PFActionLabel" TargetType="TextBlock" BasedOn="{StaticResource PFBody}"><Setter Property="Foreground" Value="{ThemeResource PFPrimaryText}"/></Style>
+      <Style x:Key="PFAccentText" TargetType="TextBlock" BasedOn="{StaticResource PFBody}">
+        <Setter Property="Foreground" Value="{ThemeResource PFAccent}"/>
+      </Style>
+      <Style x:Key="PFSidebar" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource PFSide}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource PFRailEdge}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="18"/>
+      </Style>
+      <Style x:Key="PFLeaf" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource PFPaper}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource PFPanelEdge}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="16"/>
+      </Style>
+      <Style x:Key="PFHero" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource PFGlazedPaper}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource PFPanelEdge}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="18"/>
+      </Style>
+      <Style x:Key="PFInset" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource PFField}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource PFHair}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="CornerRadius" Value="9"/>
+      </Style>
+      <Style x:Key="PFTabs" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource PFTab}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource PFHair}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="CornerRadius" Value="10"/>
+      </Style>
+      <Style x:Key="PFWordRow" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}"><Setter Property="Padding" Value="12,5"/><Setter Property="MinHeight" Value="34"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListViewItem"><ListViewItemPresenter x:Name="Root" Control.IsTemplateFocusTarget="True" CornerRadius="8" ContentMargin="{TemplateBinding Padding}" VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch" Foreground="{ThemeResource PFInk}" PointerOverForeground="{ThemeResource PFPressInk}" PointerOverBackground="{ThemeResource PFHover}" PressedBackground="{ThemeResource PFDown}" SelectedForeground="{ThemeResource PFSelectedInk}" SelectedBackground="{ThemeResource PFSelected}" SelectedPointerOverBackground="{ThemeResource PFSelected}" SelectedPressedBackground="{ThemeResource PFSelected}" SelectionCheckMarkVisualEnabled="False"/></ControlTemplate></Setter.Value></Setter></Style>
+      <!-- Only the perimeter is drawn here: ContentElement remains the Windows text editor (caret, IME, selection, scroll and UIA). -->
+      <ControlTemplate x:Key="PFFieldTemplate" TargetType="TextBox"><Grid>
+        <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal"/><VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Field.Opacity" Value="0.55"/></VisualState.Setters></VisualState>
+          <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Field.Background" Value="{ThemeResource PFFieldOver}"/></VisualState.Setters></VisualState>
+          <VisualState x:Name="Focused"><VisualState.Setters><Setter Target="Field.BorderBrush" Value="{ThemeResource PFFocus}"/></VisualState.Setters></VisualState>
+        </VisualStateGroup></VisualStateManager.VisualStateGroups>
+        <Border x:Name="Field" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}"/>
+        <TextBlock x:Name="PlaceholderTextContentPresenter" Text="{TemplateBinding PlaceholderText}" Foreground="{ThemeResource PFSub}" Padding="{TemplateBinding Padding}" TextWrapping="NoWrap" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"/>
+        <ScrollViewer x:Name="ContentElement" Padding="{TemplateBinding Padding}" Margin="1" Foreground="{TemplateBinding Foreground}" HorizontalScrollMode="{TemplateBinding ScrollViewer.HorizontalScrollMode}" HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}" VerticalScrollMode="{TemplateBinding ScrollViewer.VerticalScrollMode}" VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" ZoomMode="Disabled"/>
+      </Grid></ControlTemplate>
+      <Style x:Key="PFEditor" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}"><Setter Property="Template" Value="{StaticResource PFFieldTemplate}"/><Setter Property="Background" Value="{ThemeResource PFField}"/><Setter Property="FontFamily" Value="{StaticResource PFType}"/><Setter Property="Foreground" Value="{ThemeResource PFInk}"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="CornerRadius" Value="10"/><Setter Property="FontSize" Value="17"/><Setter Property="FontWeight" Value="Normal"/><Setter Property="VerticalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="12,10"/></Style>
+      <Style x:Key="PFSearch" TargetType="TextBox" BasedOn="{StaticResource PFEditor}"><Setter Property="CornerRadius" Value="16"/><Setter Property="FontSize" Value="14"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Padding" Value="12,4"/><Setter Property="MinHeight" Value="32"/></Style>
+      <Style x:Key="PFSearchBar" TargetType="TextBox" BasedOn="{StaticResource PFSearch}"><Setter Property="Background" Value="{ThemeResource PFSearchFill}"/><Setter Property="BorderBrush" Value="{ThemeResource PFPanelEdge}"/><Setter Property="Padding" Value="34,4,10,4"/><Setter Property="CornerRadius" Value="18"/></Style>
+      <!-- The number editor is still NumberBox: RangeValue, text validation, repeat and arrow keys are native. -->
+      <Style x:Key="PFStepKey" TargetType="RepeatButton">
+        <Setter Property="Width" Value="30"/><Setter Property="MinWidth" Value="0"/><Setter Property="Height" Value="28"/><Setter Property="IsTabStop" Value="False"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Grid Background="Transparent">
+          <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal"/>
+            <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="KeyFace.Background" Value="{ThemeResource PFHover}"/></VisualState.Setters></VisualState>
+            <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="KeyFace.Background" Value="{ThemeResource PFDown}"/></VisualState.Setters></VisualState>
+            <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="KeyFace.Opacity" Value="0.38"/></VisualState.Setters></VisualState>
+          </VisualStateGroup></VisualStateManager.VisualStateGroups>
+          <ContentPresenter x:Name="KeyFace" Content="{TemplateBinding Content}" CornerRadius="13" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"/>
+        </Grid></ControlTemplate></Setter.Value></Setter>
+      </Style>
+      <Style x:Key="PFStepper" TargetType="NumberBox"><Setter Property="SpinButtonPlacementMode" Value="Inline"/><Setter Property="Width" Value="131"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="NumberBox"><Grid x:Name="Stepper" CornerRadius="17" Background="{ThemeResource PFField}" Padding="2">
+          <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="UpSpinButtonEnabledStates"><VisualState x:Name="UpSpinButtonEnabled"/><VisualState x:Name="UpSpinButtonDisabled"><VisualState.Setters><Setter Target="UpSpinButton.IsEnabled" Value="False"/></VisualState.Setters></VisualState></VisualStateGroup>
+            <VisualStateGroup x:Name="DownSpinButtonEnabledStates"><VisualState x:Name="DownSpinButtonEnabled"/><VisualState x:Name="DownSpinButtonDisabled"><VisualState.Setters><Setter Target="DownSpinButton.IsEnabled" Value="False"/></VisualState.Setters></VisualState></VisualStateGroup>
+            <VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal"/><VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Stepper.Opacity" Value="0.5"/></VisualState.Setters></VisualState></VisualStateGroup>
+          </VisualStateManager.VisualStateGroups>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <RepeatButton x:Name="DownSpinButton" Style="{StaticResource PFStepKey}"><Path Data="M2,8 H14" Width="16" Height="16" Stroke="{ThemeResource PFInk}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></RepeatButton>
+          <TextBox x:Name="InputBox" Grid.Column="1" Style="{StaticResource PFSearch}" TextAlignment="Center" Padding="2,2" MinWidth="0" MinHeight="28" InputScope="{TemplateBinding InputScope}"/>
+          <RepeatButton x:Name="UpSpinButton" Grid.Column="2" Style="{StaticResource PFStepKey}"><Path Data="M2,8 H14 M8,2 V14" Width="16" Height="16" Stroke="{ThemeResource PFInk}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></RepeatButton>
+        </Grid></ControlTemplate></Setter.Value></Setter>
+      </Style>
+      <!-- Native ToggleSwitch parts; keep dragging and TogglePattern, not just a clickable drawing. -->
+      <Style x:Key="PFLever" TargetType="ToggleSwitch"><Setter Property="UseSystemFocusVisuals" Value="True"/><Setter Property="MinWidth" Value="48"/><Setter Property="MinHeight" Value="34"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleSwitch"><Grid x:Name="SwitchAreaGrid" Width="48" Height="34" Background="Transparent" Control.IsTemplateFocusTarget="True">
+          <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal"/><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Track.BorderBrush" Value="{ThemeResource PFFocus}"/></VisualState.Setters></VisualState><VisualState x:Name="Pressed"/><VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="SwitchAreaGrid.Opacity" Value="0.5"/></VisualState.Setters></VisualState></VisualStateGroup>
+          <VisualStateGroup x:Name="ToggleStates"><VisualState x:Name="Off"/><VisualState x:Name="Dragging"/><VisualState x:Name="On"><VisualState.Setters><Setter Target="SwitchKnobBounds.Opacity" Value="1"/><Setter Target="KnobTranslateTransform.X" Value="20"/><Setter Target="ThumbFace.Fill" Value="{ThemeResource PFPrimaryText}"/></VisualState.Setters></VisualState></VisualStateGroup></VisualStateManager.VisualStateGroups>
+          <Grid Width="42" Height="22"><Border x:Name="Track" Background="{ThemeResource PFTab}" BorderBrush="{ThemeResource PFSub}" BorderThickness="1" CornerRadius="11"/>
+          <Rectangle x:Name="SwitchKnobBounds" Fill="{ThemeResource PFPrimary}" Width="42" Height="22" RadiusX="11" RadiusY="11" Opacity="0"/>
+          <Grid x:Name="SwitchKnob" Width="22" Height="22" HorizontalAlignment="Left"><Grid.RenderTransform><TranslateTransform x:Name="KnobTranslateTransform"/></Grid.RenderTransform><Ellipse x:Name="ThumbFace" Width="16" Height="16" Fill="{ThemeResource PFSub}"/></Grid></Grid>
+          <Thumb x:Name="SwitchThumb" Background="Transparent" Opacity="0" IsTabStop="False" AutomationProperties.AccessibilityView="Raw"/>
+        </Grid></ControlTemplate></Setter.Value></Setter></Style>
+      <Style x:Key="PFCommand" TargetType="Button"><Setter Property="FontFamily" Value="{StaticResource PFType}"/>
+        <Setter Property="Padding" Value="13,4"/><Setter Property="MinHeight" Value="34"/><Setter Property="CornerRadius" Value="18"/><Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="{ThemeResource PFInk}"/><Setter Property="Background" Value="{ThemeResource PFTool}"/><Setter Property="BorderBrush" Value="{ThemeResource PFHair}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><ContentPresenter x:Name="Face" Content="{TemplateBinding Content}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}" AutomationProperties.AccessibilityView="Raw"><VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal"/><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Face.Background" Value="{ThemeResource PFHover}"/><Setter Target="Face.Foreground" Value="{ThemeResource PFPressInk}"/></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Face.Background" Value="{ThemeResource PFDown}"/><Setter Target="Face.Foreground" Value="{ThemeResource PFPressInk}"/></VisualState.Setters></VisualState><VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Face.Opacity" Value="0.48"/></VisualState.Setters></VisualState>
+        </VisualStateGroup></VisualStateManager.VisualStateGroups></ContentPresenter></ControlTemplate></Setter.Value></Setter>
+      </Style>
+      <Style x:Key="PFAuxiliary" TargetType="Button" BasedOn="{StaticResource PFCommand}"><Setter Property="BorderBrush" Value="{ThemeResource PFPanelEdge}"/></Style>
+      <Style x:Key="PFPicker" TargetType="Button" BasedOn="{StaticResource PFCommand}"><Setter Property="Padding" Value="10,2"/><Setter Property="MinHeight" Value="26"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Background" Value="{ThemeResource PFPickerFill}"/><Setter Property="BorderBrush" Value="{ThemeResource PFPanelEdge}"/></Style>
+      <Style x:Key="PFPrimaryButton" TargetType="Button"><Setter Property="FontFamily" Value="{StaticResource PFType}"/>
+        <Setter Property="Padding" Value="13,4"/><Setter Property="MinHeight" Value="34"/><Setter Property="CornerRadius" Value="18"/><Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="{ThemeResource PFPrimaryText}"/><Setter Property="Background" Value="{ThemeResource PFPrimary}"/><Setter Property="BorderBrush" Value="{ThemeResource PFHair}"/><Setter Property="BorderThickness" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><ContentPresenter x:Name="Face" Content="{TemplateBinding Content}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}" AutomationProperties.AccessibilityView="Raw"><VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal"/><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Face.Background" Value="{ThemeResource PFPrimaryOver}"/><Setter Target="Face.Foreground" Value="{ThemeResource PFPrimaryText}"/></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Face.Background" Value="{ThemeResource PFPrimaryDown}"/><Setter Target="Face.Foreground" Value="{ThemeResource PFPrimaryText}"/></VisualState.Setters></VisualState><VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Face.Opacity" Value="0.48"/></VisualState.Setters></VisualState>
+        </VisualStateGroup></VisualStateManager.VisualStateGroups></ContentPresenter></ControlTemplate></Setter.Value></Setter>
+      </Style>
+      <Style x:Key="PFIconButton" TargetType="Button">
+        <Setter Property="Padding" Value="8,3"/><Setter Property="MinHeight" Value="34"/><Setter Property="CornerRadius" Value="11"/><Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="{ThemeResource PFInk}"/><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="{ThemeResource PFHair}"/><Setter Property="BorderThickness" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><ContentPresenter x:Name="Face" Content="{TemplateBinding Content}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}" AutomationProperties.AccessibilityView="Raw"><VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
+          <VisualState x:Name="Normal"/><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Face.Background" Value="{ThemeResource PFHover}"/><Setter Target="Face.Foreground" Value="{ThemeResource PFPressInk}"/></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Face.Background" Value="{ThemeResource PFDown}"/><Setter Target="Face.Foreground" Value="{ThemeResource PFPressInk}"/></VisualState.Setters></VisualState><VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Face.Opacity" Value="0.48"/></VisualState.Setters></VisualState>
+        </VisualStateGroup></VisualStateManager.VisualStateGroups></ContentPresenter></ControlTemplate></Setter.Value></Setter>
+      </Style>
+      <Style x:Key="PFNavItem" TargetType="RadioButton"><Setter Property="FontFamily" Value="{StaticResource PFType}"/><Setter Property="MinWidth" Value="0"/><Setter Property="MinHeight" Value="36"/><Setter Property="Padding" Value="10,0"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="13"/><Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton"><Grid Background="Transparent"><VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal"/><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Hover.Opacity" Value="0.65"/></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1"/></VisualState.Setters></VisualState><VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Label.Opacity" Value="0.48"/></VisualState.Setters></VisualState></VisualStateGroup><VisualStateGroup x:Name="CheckStates"><VisualState x:Name="Unchecked"/><VisualState x:Name="Checked"><VisualState.Setters><Setter Target="On.Opacity" Value="1"/><Setter Target="Label.Foreground" Value="{ThemeResource PFSelectedInk}"/></VisualState.Setters></VisualState></VisualStateGroup></VisualStateManager.VisualStateGroups>
+        <Border x:Name="Hover" Background="{ThemeResource PFTool}" Opacity="0" CornerRadius="9"/><Border x:Name="On" Background="{ThemeResource PFSelected}" Opacity="0" CornerRadius="9"/><ContentPresenter x:Name="Label" Content="{TemplateBinding Content}" Foreground="{ThemeResource PFInk}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center" Padding="{TemplateBinding Padding}" AutomationProperties.AccessibilityView="Raw"/></Grid></ControlTemplate></Setter.Value></Setter></Style>
+      <Style x:Key="PFSegment" TargetType="RadioButton"><Setter Property="FontFamily" Value="{StaticResource PFType}"/><Setter Property="MinWidth" Value="0"/><Setter Property="MinHeight" Value="29"/><Setter Property="Padding" Value="10,0"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="13"/><Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton"><Grid Background="Transparent"><VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal"/><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Hover.Opacity" Value="0.65"/></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1"/></VisualState.Setters></VisualState><VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Label.Opacity" Value="0.48"/></VisualState.Setters></VisualState></VisualStateGroup><VisualStateGroup x:Name="CheckStates"><VisualState x:Name="Unchecked"/><VisualState x:Name="Checked"><VisualState.Setters><Setter Target="On.Opacity" Value="1"/><Setter Target="Label.Foreground" Value="{ThemeResource PFTabInk}"/></VisualState.Setters></VisualState></VisualStateGroup></VisualStateManager.VisualStateGroups>
+        <Border x:Name="Hover" Background="{ThemeResource PFTool}" Opacity="0" CornerRadius="6"/><Border x:Name="On" Background="{ThemeResource PFTabOn}" Opacity="0" CornerRadius="6"/><ContentPresenter x:Name="Label" Content="{TemplateBinding Content}" Foreground="{ThemeResource PFInk}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center" Padding="{TemplateBinding Padding}" AutomationProperties.AccessibilityView="Raw"/></Grid></ControlTemplate></Setter.Value></Setter></Style>
+      <!-- Two panes like the macOS comparison affordance. It remains a native toggle for keyboard and UIA. -->
+      <Style x:Key="PFCompareToggle" TargetType="ToggleButton">
+        <Setter Property="UseSystemFocusVisuals" Value="True"/>
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+          <Border x:Name="Plate" CornerRadius="9" Background="Transparent">
+            <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
+              <VisualState x:Name="Normal"/><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Plate.Background" Value="{ThemeResource PFHover}"/></VisualState.Setters></VisualState>
+              <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Plate.Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}"/></VisualState.Setters></VisualState>
+              <VisualState x:Name="Checked"><VisualState.Setters><Setter Target="Pane.Foreground" Value="{ThemeResource PFAccent}"/></VisualState.Setters></VisualState>
+              <VisualState x:Name="CheckedPointerOver"><VisualState.Setters><Setter Target="Plate.Background" Value="{ThemeResource PFHover}"/><Setter Target="Pane.Foreground" Value="{ThemeResource PFAccent}"/></VisualState.Setters></VisualState>
+              <VisualState x:Name="CheckedPressed"><VisualState.Setters><Setter Target="Plate.Background" Value="{ThemeResource SubtleFillColorTertiaryBrush}"/><Setter Target="Pane.Foreground" Value="{ThemeResource PFAccent}"/></VisualState.Setters></VisualState>
+            </VisualStateGroup></VisualStateManager.VisualStateGroups>
+            <PathIcon x:Name="Pane" Width="16" Height="16" Foreground="{TemplateBinding Foreground}" Data="M2,2 H6.5 V14 H2 Q0,14 0,12 V4 Q0,2 2,2 Z M8.5,2 H14 Q16,2 16,4 V12 Q16,14 14,14 H8.5 Z"/>
+          </Border>
+        </ControlTemplate></Setter.Value></Setter>
+      </Style>
+    </ResourceDictionary>
+  </Application.Resources>
+</Application>
