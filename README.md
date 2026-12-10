@@ -12,8 +12,8 @@
 
 | 平台 | 下载 | 使用说明 |
 | --- | --- | --- |
-| macOS 14+ · Apple 芯片及 Intel | [Mac 版（DMG）](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.2.1/PhraseFlow.dmg) | [版本说明](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.2.1) |
-| Windows 11 · x64 | [Windows 便携版（ZIP）](https://github.com/BurntRoses/PhraseFlow/releases/download/windows-v1.2.1/PhraseFlow-Windows-x64-portable.zip) | [启动、快捷键与数据位置](Windows/README.md) |
+| macOS 14+ · Apple 芯片及 Intel | [Mac 版（DMG）](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.2.2/PhraseFlow.dmg) | [版本说明](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.2.2) |
+| Windows 11 · x64 | [Windows 便携版（ZIP）](https://github.com/BurntRoses/PhraseFlow/releases/download/windows-v1.2.2/PhraseFlow-Windows-x64-portable.zip) | [启动、快捷键与数据位置](Windows/README.md) |
 
 两版均内置中英文模型。下文的快捷键、权限和安装步骤以 macOS 为例。
 

@@ -12,8 +12,8 @@ From everyday messages and emails to work documents, academic writing, and codin
 
 | Platform | Download | Guide |
 | --- | --- | --- |
-| macOS 14+ · Apple silicon and Intel | [Mac disk image (DMG)](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.2.1/PhraseFlow.dmg) | [Release notes](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.2.1) |
-| Windows 11 · x64 | [Windows portable ZIP](https://github.com/BurntRoses/PhraseFlow/releases/download/windows-v1.2.1/PhraseFlow-Windows-x64-portable.zip) | Extract the entire ZIP and open `PhraseFlow.exe`. [Windows guide (中文)](Windows/README.md) |
+| macOS 14+ · Apple silicon and Intel | [Mac disk image (DMG)](https://github.com/BurntRoses/PhraseFlow/releases/download/v1.2.2/PhraseFlow.dmg) | [Release notes](https://github.com/BurntRoses/PhraseFlow/releases/tag/v1.2.2) |
+| Windows 11 · x64 | [Windows portable ZIP](https://github.com/BurntRoses/PhraseFlow/releases/download/windows-v1.2.2/PhraseFlow-Windows-x64-portable.zip) | Extract the entire ZIP and open `PhraseFlow.exe`. [Windows guide (中文)](Windows/README.md) |
 
 Both editions include the bilingual offline model. The shortcuts, permissions and installation steps below are for macOS.
 
