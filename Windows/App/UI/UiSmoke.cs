@@ -179,6 +179,7 @@ internal sealed partial class Workspace {
                     await Task.Delay(3600);
                     Assert(!capsule.IsVisible&&d.Phase==Phase.Result,"candidate result automatically dismisses");
                     capsule.Refresh(force:true);ClickCapsule(capsule,"收起悬浮窗");
+                    await Until(()=>!capsule.IsVisible,"close result from its button",1000);
                     Assert(!capsule.IsVisible,"result has an immediate close action");
                     d.Cancel();}
                 // A second real, separately decoded file recording exercises record navigation. No fixture rows enter the app.
