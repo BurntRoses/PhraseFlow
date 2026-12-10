@@ -2,7 +2,7 @@
 
 Windows 11 x64 离线中英文听写。自带识别模型，无需账号；语音、词库和历史留在本机。
 
-[**下载 Windows 便携版（ZIP）**](https://github.com/BurntRoses/PhraseFlow/releases/download/windows-v1.2.2/PhraseFlow-Windows-x64-portable.zip) · [SHA-256 校验清单](https://github.com/BurntRoses/PhraseFlow/releases/download/windows-v1.2.2/SHA256SUMS) · [版本说明](https://github.com/BurntRoses/PhraseFlow/releases/tag/windows-v1.2.1)
+[**下载 Windows 便携版（ZIP）**](https://github.com/BurntRoses/PhraseFlow/releases/download/windows-v1.2.3/PhraseFlow-Windows-x64-portable.zip) · [SHA-256 校验清单](https://github.com/BurntRoses/PhraseFlow/releases/download/windows-v1.2.3/SHA256SUMS) · [版本说明](https://github.com/BurntRoses/PhraseFlow/releases/tag/windows-v1.2.1)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/studio-dark.png">
