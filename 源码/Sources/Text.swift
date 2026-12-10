@@ -164,7 +164,7 @@ enum Transcript {
       let amount=m[3].map { alphabet[$0] ?? $0 }.map(String.init).joined().replacingOccurrences(of:"两",with:"贰").replacingOccurrences(of:"〇",with:"零")
       return m[1]+m[2]+(amount.hasPrefix("拾") ? "壹"+amount : amount)
     }
-    let units = "毫秒|秒钟|分钟|小时|秒(?=[，。；！？\\s]|$)|%|份(?=[，。；！？\\s]|$)|毫升|毫克|千克|公斤|公里|千米|厘米|毫米|摄氏度|字节|千瓦|美元|元钱|元整|元(?=[，。；！？\\s]|$)|米每秒"
+    let units = "毫秒|秒钟|分钟|小时|毫升|毫克|千克|公斤|公里|千米|厘米|毫米|摄氏度|字节|千瓦|美元|元钱|元整|米每秒|个百分点|个|份|本|张|页|次|台|套|岁|克|吨|升|元|米|秒|天|年(?!一度|四季)|日(?!三餐|两头)|人(?!行|心|称)"
     return s.mapping("(?<![第每零〇一二两三四五六七八九十百千万亿])([负]?)(\(cn)(?:点[零〇一二三四五六七八九]+)?)(?=\(units))") {
       m in
       guard let v = quantity(m[2]) else { return m[0] }
@@ -539,6 +539,9 @@ enum Transcript {
       .replacing(#"(?<=\p{Han})\.(?=$)"#, "。").replacing(#"[ \t]+([，。；！？、])"#, "$1").replacing(
         #"[，、]+([。！？；])"#, "$1"
       ).trimmed
+    if level != .literal {
+      s=s.replacing(#"(^|[。！？\n])((?:太棒了|太好了|真了不起|恭喜你)(?:啊|呀)?)[。.]?(?=$|\s)"#,"$1$2！")
+    }
     if level == .outline { s = organize(s, final: final) }
     var result = literals.unmask(s)
     guard final else { return result }

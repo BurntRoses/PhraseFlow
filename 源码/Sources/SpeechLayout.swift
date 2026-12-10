@@ -129,6 +129,13 @@ enum SpeechLayout {
       let body = commas.contains(last) ? String(a.dropLast()) : a
       return body + (body.last.map { terminal.contains($0) } == true ? "" : ending(for:body, chinese:chinese, level:level)) + "\n\n" + b
     }
+    let unclosed = tail.trimmingCharacters(in:CharacterSet(charactersIn:terminal+commas))
+    let incomplete = unclosed.range(of:#"(?:需要|想要|打算|准备|因为|如果|希望|认为|觉得|关于|对于|比如|包括|分为|叫做|叫作|分别是|以及|或者|的|把)$"#,options:.regularExpression) != nil
+    let objectContinues = unclosed.range(of:#"(?:把|将)[\p{Han}]{1,12}$"#,options:.regularExpression) != nil &&
+      head.range(of:#"^(?:放到|留到|改成|改为|写成|分成|发给|交给|设为|转成|带到|输入到)"#,options:.regularExpression) != nil
+    if chinese, level != .literal, "。，,、".contains(last), incomplete || objectContinues {
+      return Transcript.join(String(a.dropLast()), b)
+    }
     if terminal.contains(last) || commas.contains(last) {
       return a + (chinese ? "" : " ") + b
     }

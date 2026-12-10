@@ -51,9 +51,13 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & artifacts/checks-final/Checks.exe --input
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -X utf8 tools/verify_ui.py --zip artifacts/dist/PhraseFlow-Windows-x64-portable.zip
+          python -X utf8 tools/verify_ui.py --zip artifacts/dist/PhraseFlow-Windows-x64-portable.zip --evidence artifacts/qa-desktop
       - uses: actions/upload-artifact@v4
         with:
           name: PhraseFlow-Windows-x64
           path: Windows/artifacts/dist/*
           compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhraseFlow-Windows-review
+          path: Windows/artifacts/qa-desktop/
