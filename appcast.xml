@@ -2,17 +2,17 @@
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
 --><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
  <channel><title>如流 · PhraseFlow</title><link>https://github.com/BurntRoses/PhraseFlow</link><description>macOS</description>
-  <item><title>如流 1.2.1</title><pubDate>Sun, 06 Dec 2026 09:44:07 +0000</pubDate>
-   <sparkle:version>43</sparkle:version><sparkle:shortVersionString>1.2.1</sparkle:shortVersionString><sparkle:minimumUpdateVersion>21</sparkle:minimumUpdateVersion><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-   <description sparkle:descriptionFormat="plain-text">修复在全屏应用中开始听写时悬浮窗偶尔不出现的问题。菜单栏在听写期间保留声纹图标，并以圆点提示录音。</description>
-   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.2.1/PhraseFlow.dmg" type="application/octet-stream" length="157524787" sparkle:edSignature="ah0AHZD8upj3bf1736rrtwNTHpob9v0WsMi0IUIp/UtTpF6qkwfMOKfZrj7SL2zUEppnsDex/QiOueUFZiX0Cg=="></enclosure>
-   <sparkle:deltas><enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.2.1/PhraseFlow-42-43.delta" type="application/octet-stream" length="384554" sparkle:deltaFrom="42" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:edSignature="YWEsYwtiH6fz8bCm80+8M60CYlBVfX1v+DZQaRtHw9jAklzCpBzwgt+AgSdMEZgy9ONl2dpDsNyFG2dEvaCVAA=="></enclosure><enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.2.1/PhraseFlow-41-43.delta" type="application/octet-stream" length="742730" sparkle:deltaFrom="41" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:edSignature="ahnPIstCuZ9Bmvyc8YlDByI5q/400iuP25kXNsWLpoPnNaAQQGWJAuIXkUZvzS+BZItCn54E41CtH/KSZm2QAA=="></enclosure></sparkle:deltas>
+  <item><title>如流 1.2.2</title><pubDate>Thu, 10 Dec 2026 10:17:43 +0000</pubDate>
+   <sparkle:version>44</sparkle:version><sparkle:shortVersionString>1.2.2</sparkle:shortVersionString><sparkle:minimumUpdateVersion>21</sparkle:minimumUpdateVersion><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+   <description sparkle:descriptionFormat="plain-text">悬浮窗修改和候选写法可确认替换原处文字，成功后自动收起。优化光标、撤销、数字、英文空格和断句，适配 Muse 的消息框。</description>
+   <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.2.2/PhraseFlow.dmg" type="application/octet-stream" length="157506796" sparkle:edSignature="iMlpvr/ZVxcTy4gZn9TTIDpJ/HXjAhKOXzzl8IWFaFfj9FdrR2A+Hu2otMdRx+hsbR++XlsUHF7IeQUbpAUwBw=="></enclosure>
+   <sparkle:deltas><enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.2.2/PhraseFlow-43-44.delta" type="application/octet-stream" length="642598" sparkle:deltaFrom="43" sparkle:deltaFromSparkleExecutableSize="976240" sparkle:edSignature="yLRZAvKGCF6iwkKWKaaY47xJfU+D1cn1BovEGnfxjsiFHGCDUiibgCkxfnLczB56bNtfXKwo3tNU2WlZ1w//DA=="></enclosure></sparkle:deltas>
   </item>
   <item><title>如流 1.1.2</title><sparkle:version>33</sparkle:version><sparkle:shortVersionString>1.1.2</sparkle:shortVersionString><sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
    <enclosure url="https://github.com/BurntRoses/shengru/releases/download/v1.1.2/Shengru.dmg" type="application/octet-stream" length="157412298" sparkle:edSignature="45VxgS+ynANPnVyaFsnF3A+gchs8tVR56jQoRAsBnJpvmYx2OK1v6W6y6Rp8K/va1iOuDl6vcYAeJJObgGa8AQ=="></enclosure>
   </item>
  </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ij1R4jdVrgiQoSE3/QBVr6DpctyAa8MmUu3vOEN+/tLdXyPtOWN9I8orq7ggv3VBvh0pQ+nWSDl0Pe35NODSDw==
-length: 2552
+edSignature: 8AmtSaJ8kFQNMxxCF0aQwlX0ddQ/fhlAwR2O3oM8iKQgFS2Fxi9o1JV9qN9JDR5SIK+xDWCtcJqF0NFVgFSvAg==
+length: 2228
 -->
