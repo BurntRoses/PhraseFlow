@@ -22,13 +22,13 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.2.2</string>
+	<string>1.2.3</string>
 	<key>CFBundleVersion</key>
-	<string>44</string>
+	<string>45</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>PhraseFlowReleaseNotes</key>
-	<string>悬浮窗修改和候选写法可确认替换原处文字，成功后自动收起。优化光标、撤销、数字、英文空格和断句，适配 Muse 的消息框。</string>
+	<string>修复 Muse 等应用中悬浮窗停留不收起的问题，区分按住与短按录音的工具和结束操作。自动提示按时收起，主动审阅与编辑保留至确认。</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>

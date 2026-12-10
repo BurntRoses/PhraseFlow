@@ -28,14 +28,17 @@ internal sealed partial class Workspace {
     static void InvokeControl(Button b){if(!b.IsEnabled)throw new Exception("disabled: "+AutomationProperties.GetName(b));((IInvokeProvider)new ButtonAutomationPeer(b).GetPattern(PatternInterface.Invoke)).Invoke();}
     static async Task Until(Func<bool> predicate,string label,int ms=12000){var clock=System.Diagnostics.Stopwatch.StartNew();while(!predicate()){if(clock.ElapsedMilliseconds>=ms)throw new TimeoutException(label);await Task.Delay(50);}}
     // Invoke the WPF control peer in this isolated application; never send keys or mouse messages to the desktop.
-    static void ClickCapsule(Capsule capsule,string name){
+    static System.Windows.Controls.Button? CapsuleControl(Capsule capsule,string name){
         var root=(System.Windows.FrameworkElement)capsule.Content;
         System.Windows.Controls.Button? Find(System.Windows.DependencyObject node){
             if(node is System.Windows.Controls.Button b&&System.Windows.Automation.AutomationProperties.GetName(b)==name)return b;
             for(int i=0;i<System.Windows.Media.VisualTreeHelper.GetChildrenCount(node);i++)if(Find(System.Windows.Media.VisualTreeHelper.GetChild(node,i)) is {} hit)return hit;
             return null;
         }
-        var button=Find(root)??throw new InvalidOperationException("missing capsule button: "+name);
+        return Find(root);
+    }
+    static void ClickCapsule(Capsule capsule,string name){
+        var button=CapsuleControl(capsule,name)??throw new InvalidOperationException("missing capsule button: "+name);
         var peer=new System.Windows.Automation.Peers.ButtonAutomationPeer(button);
         ((System.Windows.Automation.Provider.IInvokeProvider)peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke)).Invoke();
     }
@@ -98,7 +101,17 @@ internal sealed partial class Workspace {
                 ShowDesk();var wav=Environment.GetEnvironmentVariable("PHRASEFLOW_QA_WAV");if(!string.IsNullOrEmpty(wav)){
                     var deskHwnd=WinRT.Interop.WindowNative.GetWindowHandle(this);AppWindow.Show();Activate();bool activated=SetForegroundWindow(deskHwnd);
                     await Until(()=>TargetInput.GetForegroundWindow()==deskHwnd,$"isolated workspace foreground before WAV (foreground={TargetInput.GetForegroundWindow()}, main={deskHwnd}, request={activated})");
-                    d.Begin(wave:wav);await WaitFor(Phase.Review);await Task.Delay(250);Assert(editor!=null&&d.Text.Length>0&&capsule.IsVisible,"WAV enters review");await CapturePage("review");var priorTheme=root.RequestedTheme;root.RequestedTheme=ElementTheme.Light;await Task.Delay(180);await CapturePage("review-light");root.RequestedTheme=priorTheme;await Task.Delay(150);capsule.SavePreview(Path.Combine(d.Store.Root,"capsule.png"));
+                    bool sawContinuous=false;
+                    void CheckContinuous(){
+                        if(d.Phase!=Phase.Listening||sawContinuous)return;
+                        sawContinuous=true;capsule.Refresh();
+                        Assert(d.HandsFree&&d.ReviewOnStop==(Opt.Overlay&&Opt.TapReview),"continuous recording uses tap review preference");
+                        Assert(CapsuleControl(capsule,d.ReviewOnStop?"结束并审阅":"结束听写")!=null,"continuous recording exposes its matching stop action");
+                    }
+                    d.Changed+=CheckContinuous;
+                    d.Begin(wave:wav);await WaitFor(Phase.Review);d.Changed-=CheckContinuous;
+                    Assert(sawContinuous,"continuous recording tools were rendered");
+                    await Task.Delay(250);Assert(editor!=null&&d.Text.Length>0&&capsule.IsVisible,"WAV enters review");await CapturePage("review");var priorTheme=root.RequestedTheme;root.RequestedTheme=ElementTheme.Light;await Task.Delay(180);await CapturePage("review-light");root.RequestedTheme=priorTheme;await Task.Delay(150);capsule.SavePreview(Path.Combine(d.Store.Root,"capsule.png"));
                     var firstGlyph=editor!.GetRectFromCharacterIndex(0,false);Assert(firstGlyph.Height>0&&firstGlyph.X>=0&&firstGlyph.X<=editor.Padding.Left+5,"review text starts at the left paper inset, not centered on its content",$"glyph={firstGlyph}; padding={editor.Padding}; width={editor.ActualWidth}");
                     var original=d.Text;
                     Assert(TargetInput.GetForegroundWindow()==deskHwnd&&!capsule.EditingInline,"audio review did not activate the capsule");
@@ -148,7 +161,26 @@ internal sealed partial class Workspace {
                     d.Undo();Assert(d.Text==verse&&historyLevel!.Text==LevelNames[previousMode]&&formatMenu!.Items.OfType<ToggleMenuFlyoutItem>().Single(x=>x.IsChecked).Text==LevelNames[previousMode],"undo restores previous format and checked menu item");
                     d.Format(Levels[1]);InvokeControl(confirm!);await WaitFor(Phase.Idle);var rerendered=new Store(d.Store.Root).Data.History.Single();Assert(rerendered.Text==arranged&&rerendered.Source==verse,"saving arranged history preserves its source for future levels");
                     await OpenSaved();editor!.Text=second+"！";d.Store.Change(s=>s.History[0].Text="另一份已保存的定稿");await ClickNamed("保存修改");await Until(()=>d.Phase==Phase.Review&&d.Notice.Contains("原记录已变化"),"stale edit guard");Assert(d.Text==second+"！"&&new Store(d.Store.Root).Data.History.Single().Text=="另一份已保存的定稿","stale history edit preserves both versions");d.Cancel();ShowDesk();
-                    Opt.KeepAudio=Opt.KeepText=false;d.Begin(wave:wav);await WaitFor(Phase.Review);await d.Accept(false);Assert(d.Store.Data.History.Count==1&&Directory.GetDirectories(Path.Combine(d.Store.Root,"Audio")).Length==1,"disabled history retains no new audio or text");d.Cancel();}
+                    Opt.KeepAudio=Opt.KeepText=false;
+                    bool sawHeld=false;
+                    void CheckHeld(){
+                        if(d.Phase!=Phase.Listening||sawHeld)return;
+                        sawHeld=true;capsule.Refresh();
+                        Assert(!d.HandsFree&&d.ReviewOnStop==(Opt.Overlay&&Opt.HoldReview),"held recording uses hold review preference");
+                        Assert(CapsuleControl(capsule,"结束听写")==null&&CapsuleControl(capsule,"结束并审阅")==null&&CapsuleControl(capsule,"复制听写文字")==null,"held recording has no continuous recording tools");
+                    }
+                    d.Changed+=CheckHeld;
+                    d.Begin(wave:wav,held:true);await WaitFor(Phase.Review);d.Changed-=CheckHeld;
+                    Assert(sawHeld,"held recording tools were rendered");
+                    await d.Accept(false);Assert(d.Store.Data.History.Count==1&&Directory.GetDirectories(Path.Combine(d.Store.Root,"Audio")).Length==1,"disabled history retains no new audio or text");
+                    d.EditResult();d.Choices.Add(new System.Text.Json.Nodes.JsonObject{["heard"]="校订",["word"]="校对"});
+                    await d.Accept(false,closeCapsule:false);
+                    Assert(capsule.IsVisible&&d.Choices.Count>0,"candidate result starts visible");
+                    await Task.Delay(3600);
+                    Assert(!capsule.IsVisible&&d.Phase==Phase.Result,"candidate result automatically dismisses");
+                    capsule.Refresh(force:true);ClickCapsule(capsule,"收起悬浮窗");
+                    Assert(!capsule.IsVisible,"result has an immediate close action");
+                    d.Cancel();}
                 // A second real, separately decoded file recording exercises record navigation. No fixture rows enter the app.
                 if(!string.IsNullOrEmpty(wav)){Opt.KeepText=true;Opt.KeepAudio=false;d.Begin(wave:wav);await WaitFor(Phase.Review);await d.Accept(false);Navigate("历史");await Until(()=>Control("选择听写记录").IsEnabled,"two recorded entries");
                     var ids=d.Store.Data.History.Select(r=>r.Id).ToArray();Assert(ids.Length==2,"record chooser uses two independent file dictations");

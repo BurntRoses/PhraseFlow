@@ -8,6 +8,8 @@ internal enum Phase { Idle, Arming, Listening, Finishing, Review, Saving, Result
 internal sealed class Dictation : IDisposable {
     public readonly Store Store; public readonly Models Models; readonly Kernel kernel; readonly DispatcherQueue ui;readonly bool fileOnly;
     public Phase Phase {get;private set;} public string Text {get;private set;}=""; public string Status {get;private set;}="就绪";public string Notice {get;private set;}=""; public bool CanReplace=>receipt!=null&&allowDelivery; public bool HideResult {get;private set;} public bool CanDeliver=>allowDelivery&&(receipt!=null||target!=null); public string ReviewLevel=>record?.Level??Store.Options.Level; public bool EditingHistory=>fromHistory; public bool HistorySession {get;private set;} public bool HasTextChanges=>original!=Text; public bool FileOnly=>fileOnly; string? FormatSource=>record?.Source??(fromHistory?record?.Text:null); public bool CanFormat=>FormatSource!=null; public bool CanReplay=>record?.Chapters>0; public string Mark {get;private set;}="";
+    public bool HandsFree {get;private set;}
+    public bool ReviewOnStop=>Store.Options.Overlay&&(HandsFree?Store.Options.TapReview:Store.Options.HoldReview);
     public float Meter {get;private set;} public double Seconds {get;private set;} public JsonArray Choices {get;private set;}=[];
     public nint ScreenWindow {get;private set;} public Guid? EditingId=>record?.Id; public bool Busy=>Phase is not (Phase.Idle or Phase.Result); public event Action? Changed;
     readonly ReviewTap reviewTap=new(); bool externalReview;
@@ -26,12 +28,15 @@ internal sealed class Dictation : IDisposable {
     void Clean(){HideResult=false;reviewTap.Reset();externalReview=false;spool?.Dispose();spool=null;job?.Dispose();job=null;target=null;receipt=null;record=null;Choices=[];picks.Clear();undos.Clear();manualGroup=false;HistorySession=fromHistory=false;Mark=Text=baseline=original="";Seconds=0;}
     bool CanApprove=>externalReview&&!fromHistory&&(Phase==Phase.Review||Phase==Phase.Finishing&&forceReview);
     public void Press(bool available,bool workspace=false){reviewTap.Press(record?.Id,available&&CanApprove);if(!available)return;
-        if(Phase is Phase.Arming or Phase.Listening){heldOrigin=false;Stop(Store.Options.TapReview);return;}
+        if(Phase is Phase.Arming or Phase.Listening){heldOrigin=false;Stop(ReviewOnStop);return;}
         if(Phase is Phase.Review or Phase.Finishing){heldOrigin=false;return;}
-        if(!Busy){heldOrigin=true;Begin(!workspace);}}
+        if(!Busy){heldOrigin=true;Begin(!workspace,held:true);}}
     public void Release(long elapsed,bool available){
         reviewTap.Release(record?.Id,elapsed,available&&CanApprove);
-        if(heldOrigin&&elapsed>=230&&Phase is (Phase.Listening or Phase.Arming))Stop(Store.Options.HoldReview);
+        if(heldOrigin&&Phase is (Phase.Listening or Phase.Arming)){
+            if(elapsed>=230)Stop(ReviewOnStop);
+            else{HandsFree=true;Changed?.Invoke();}
+        }
         heldOrigin=false;if(Phase==Phase.Review&&reviewTap.Take(record?.Id))_ = ApproveShortcut();}
     async Task ApproveShortcut(){
         if(!CanApprove||Phase!=Phase.Review)return;
@@ -39,7 +44,7 @@ internal sealed class Dictation : IDisposable {
         if(allowDelivery&&target==null){Note("原输入位置不可用，可复制定稿。");return;}
         await Accept(true);
     }
-    public async void Begin(bool external=false,string? wave=null){if(Busy||!Store.Options.Welcomed||fileOnly&&wave==null)return;Clean();externalReview=external;stopWhenReady=false;var c=Store.Options;focus=external?TargetInput.Foreground():default;ScreenWindow=focus.Window;
+    public async void Begin(bool external=false,string? wave=null,bool held=false){if(Busy||!Store.Options.Welcomed||fileOnly&&wave==null)return;Clean();HandsFree=!held;externalReview=external;stopWhenReady=false;var c=Store.Options;focus=external?TargetInput.Foreground():default;ScreenWindow=focus.Window;
         destination=external&&focus.Pid!=0?focus.Pid.ToString():"workspace";var now=DateTimeOffset.Now;Guid? group=null;
         if(c.KeepText&&c.Context)group=last is {} l&&l.app==destination&&(now-l.at).TotalSeconds is >=0 and <=180&&Store.Data.History.FirstOrDefault(x=>x.Text!=null)?.Group==l.id?l.id:Guid.NewGuid();
         record=new(){Group=group,Level=c.Level};allowDelivery=external&&c.AutoInsert;forceReview=!external;var key=focus;

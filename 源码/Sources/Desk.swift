@@ -140,7 +140,7 @@ final class Desk: ObservableObject {
   enum SuggestionView { case prompt, choices }
   private struct FollowUp {let id:UUID;var view:SuggestionView}
   @Published private var followUp:FollowUp?
-  private var mayHaveDelivered = false, hoveringPanel = false
+  private var mayHaveDelivered = false
   private struct PendingPicks { let id:UUID, text:String; var choices:[ReadingChoice] }
   @Published private var pendingPicks:PendingPicks?
   var waitingChoices:Set<ReadingChoice> {Set(pendingPicks?.choices ?? [])}
@@ -210,7 +210,7 @@ final class Desk: ObservableObject {
       if oldValue.showCapsule && !options.showCapsule {
         previewing=false
         let openDraft=awaitingReview || panelEditing || capsuleReplay != nil
-        panelEditing=false; hoveringPanel=false; followUp=nil
+        panelEditing=false; followUp=nil
         if let replay=capsuleReplay { replay.inCapsule=false }
         if openDraft { openPage?(.dictate) }
       }
@@ -868,16 +868,22 @@ final class Desk: ObservableObject {
     mayHaveDelivered = out.mayHaveReachedEditor
     delivered = out.passage.flatMap { passage in lastID.map { ($0, passage) } }
     showEdits = false
-    followUp = offerSuggestions && options.showCapsule && hasApplicableChoices && options.askAboutSuggestions ? FollowUp(id:id,view:.prompt) : nil
-    phase = out.keep || followUp != nil || (offerSuggestions && options.showCapsule && out.mayHaveReachedEditor) ? .result : .idle
+    followUp = offerSuggestions && options.showCapsule && canRevisePanelResult && hasApplicableChoices && options.askAboutSuggestions ? FollowUp(id:id,view:.prompt) : nil
+    let showDeliveredResult=offerSuggestions && options.showCapsule && out.mayHaveReachedEditor
+      && (!hasApplicableChoices || options.askAboutSuggestions)
+    phase = out.keep || followUp != nil || showDeliveredResult ? .result : .idle
     onChange?(); onMenu?()
     if phase == .result {hide(in:resultDwell)} else {pending?.cancel()}
     flushPicks()
   }
   private var hasApplicableChoices:Bool {readingChoices.contains{$0.range(in:reviewText) != nil}}
   var holdingSuggestions:Bool {phase == .result && followUp != nil && followUp?.id == lastID}
+  // A suggested follow-up is transient. Only opening its choices pins the result.
+  private var inspectingSuggestions:Bool {holdingSuggestions && followUp?.view == .choices}
+  var canRevisePanelResult:Bool {awaitingReview || !mayHaveDelivered || canReplaceDelivered}
   var suggestionView:SuggestionView? {
-    guard phase == .result, !panelEditing, !choosingField, hasApplicableChoices || canUndoReading else {return nil}
+    guard phase == .result, canRevisePanelResult, !panelEditing, !choosingField, hasApplicableChoices || canUndoReading else {return nil}
+    guard holdingSuggestions || awaitingReview || canUndoReading else {return nil}
     if let replay=capsuleReplay, case .done = replay.stage {} else if capsuleReplay != nil {return nil}
     return holdingSuggestions ? followUp?.view : .prompt
   }
@@ -890,7 +896,7 @@ final class Desk: ObservableObject {
   func showLastChoices() {
     guard canReopenChoices,rehearing?.stage != .working else{return}
     guard let id=lastID else {return}
-    if !options.showCapsule { openPage?(.dictate);return }
+    if !options.showCapsule || !canRevisePanelResult { openPage?(.dictate);return }
     if phase != .result {screen=NSScreen.screens.first{$0.frame.contains(NSEvent.mouseLocation)}?.frame}
     pending?.cancel(); rehearing=nil; previewing=false; followUp=FollowUp(id:id,view:.choices); phase = .result; onChange?()
   }
@@ -970,7 +976,7 @@ final class Desk: ObservableObject {
       readingChoices=readingChoices.filter{$0.range(in:text) != nil};followUp=nil;readingEdit=nil;draft=text;last=text;stable=text;tail="";showEdits=false
       onChange?()
       if let to { confirming=true; to.insertReviewed(text) { [weak self] out in guard let self,self.lastID==id else{return};self.confirming=false;self.presentResult(out,id:id,offerSuggestions:false) } }
-      else {presentResult(entry.target?.retainedOutcome ?? .available,id:id,offerSuggestions:false)}
+      else {presentResult(.available,id:id,offerSuggestions:false);dismiss()}
     } else {
       // Release the panel's keyboard focus before attempting the original editor. Only a verified
       // insertion receipt may replace text; changing an older history entry never writes outside the app.
@@ -1201,7 +1207,7 @@ final class Desk: ObservableObject {
   }
   private var mayAutoHide: Bool {
     if phase == .notice {return true}
-    return phase == .result && !choosingField && !holdingSuggestions && !hoveringPanel && !editing && !awaitingReview && !confirming && capsuleReplay == nil
+    return phase == .result && !choosingField && !inspectingSuggestions && !editing && !awaitingReview && !confirming && capsuleReplay == nil
   }
   private func hide(in time: Double) {
     pending?.cancel()
@@ -1213,15 +1219,11 @@ final class Desk: ObservableObject {
     pending = item
     DispatchQueue.main.asyncAfter(deadline: .now() + time, execute: item)
   }
-  func hoverResult(_ inside: Bool) {
-    hoveringPanel=inside
-    if phase == .result {hide(in:resultDwell)}
-  }
   func dismiss() {
     guard phase != .listen && phase != .finish, !editing, !awaitingReview, !confirming else { return }
     pending?.cancel()
     inputOrigin=nil;choosingField=false;missedField=false
-    followUp=nil; pendingPicks=nil; hoveringPanel=false
+    followUp=nil; pendingPicks=nil
     phase = .idle
     if rehearing?.inCapsule == true { rehearing=nil }
     onChange?()

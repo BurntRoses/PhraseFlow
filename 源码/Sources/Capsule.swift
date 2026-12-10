@@ -250,29 +250,31 @@ struct CapsuleView: View {
           ).foregroundStyle(.secondary).fixedSize(horizontal: true, vertical: false)
             .monospacedDigit()
           if preview && !sample { capsuleButton("xmark", "关闭预览") { desk.previewing = false } }
-          if !preview && hasWords { copyButton }
+          if !preview && desk.handsFree && hasWords { copyButton }
           if desk.handsFree && !preview {
-            capsuleButton("stop.fill", "结束听写") { desk.stopDictation() }
+            capsuleButton("stop.fill", desk.reviewBeforeStopping ? "结束并审阅" : "结束听写") { desk.stopDictation() }
           }
         } else if desk.phase == .result && desk.panelEditing {
           PanelEditActions(d:desk)
         } else if desk.phase == .result {
           let followUp=desk.holdingSuggestions
           if !desk.choosingField {
-          if p.width < 410 || followUp || desk.awaitingReview || desk.offersFieldChoice {
-            capsuleButton("waveform.badge.magnifyingglass", "增强识别") {desk.rehear(inCapsule:true)}
-          } else {
-            Button { desk.rehear(inCapsule:true) } label: {
-              Text("增强识别").font(.system(size: 11, weight: .semibold)).fixedSize().padding(.horizontal, 8)
-                .frame(height: CapsuleMetrics.header).background(Color.inkMint.opacity(0.12), in: Capsule())
-            }.buttonStyle(.plain).foregroundStyle(Color.inkMint).keyCue().help("在这里重听并校正用词")
-          }
-          if desk.offersFieldChoice { FieldChoice(d:desk) }
-          else if desk.awaitingReview { ReviewAction(d:desk) }
-          if !desk.awaitingReview && !desk.offersFieldChoice {
-            capsuleButton("pencil", "修改正文"){desk.editPanelResult()}
-          }
-          copyButton
+            if desk.canRevisePanelResult {
+              if p.width < 410 || followUp || desk.awaitingReview || desk.offersFieldChoice {
+                capsuleButton("waveform.badge.magnifyingglass", "增强识别") {desk.rehear(inCapsule:true)}
+              } else {
+                Button { desk.rehear(inCapsule:true) } label: {
+                  Text("增强识别").font(.system(size: 11, weight: .semibold)).fixedSize().padding(.horizontal, 8)
+                    .frame(height: CapsuleMetrics.header).background(Color.inkMint.opacity(0.12), in: Capsule())
+                }.buttonStyle(.plain).foregroundStyle(Color.inkMint).keyCue().help("在这里重听并校正用词")
+              }
+              if desk.offersFieldChoice { FieldChoice(d:desk) }
+              else if desk.awaitingReview { ReviewAction(d:desk) }
+              if !desk.awaitingReview && !desk.offersFieldChoice {
+                capsuleButton("pencil", "修改正文"){desk.editPanelResult()}
+              }
+            }
+            copyButton
           }
         }
         if !preview && desk.phase == .result { CapsuleClose(d:desk) }
@@ -311,7 +313,6 @@ struct CapsuleView: View {
         if !sample { UpdateDot(updates:desk.updates).padding(.top,4).padding(.trailing,15) }
       }.environment(\.colorScheme,scheme).padding(CapsuleMetrics.outer).focusEffectDisabled()
       .accessibilityElement(children: .contain)
-      .onHover { inside in if !sample { desk.hoverResult(inside) } }
   }
   @ViewBuilder private var copyButton: some View {
     if p.width < 410 || desk.awaitingReview || desk.offersFieldChoice {
@@ -413,10 +414,10 @@ private struct PanelWords: View {
   var available=true
   var body: some View {
     PassageEditor(id:id,value:d.reviewText,label:"悬浮窗正文，可编辑",size:d.options.appearance.typeSize,
-      editable:available && !d.choosingField && !d.confirming && d.historyDraft == nil,editing:d.panelEditing,bottomAtEntry:original == nil,compare:original,
+      editable:available && d.canRevisePanelResult && !d.choosingField && !d.confirming && d.historyDraft == nil,editing:d.panelEditing,bottomAtEntry:original == nil,compare:original,
       begin:{d.editLast(open:false,inPanel:true);return d.panelEditing},change:{if d.panelEditing {d.draft=$0}},save:d.confirmReview,cancel:d.cancelEdit)
       .modifier(CapsuleLineInk(size:d.options.appearance.typeSize,enabled:!d.panelEditing && original == nil))
-      .frame(maxWidth:.infinity,maxHeight:.infinity).help("点按文字修改")
+      .frame(maxWidth:.infinity,maxHeight:.infinity).help(d.canRevisePanelResult ? "点按文字修改" : "定稿已交给原应用")
   }
 }
 private struct PanelEditActions: View {
