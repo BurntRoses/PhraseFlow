@@ -869,7 +869,7 @@ final class Desk: ObservableObject {
     delivered = out.passage.flatMap { passage in lastID.map { ($0, passage) } }
     showEdits = false
     followUp = offerSuggestions && options.showCapsule && hasApplicableChoices && options.askAboutSuggestions ? FollowUp(id:id,view:.prompt) : nil
-    phase = out.keep || followUp != nil ? .result : .idle
+    phase = out.keep || followUp != nil || (offerSuggestions && options.showCapsule && out.mayHaveReachedEditor) ? .result : .idle
     onChange?(); onMenu?()
     if phase == .result {hide(in:resultDwell)} else {pending?.cancel()}
     flushPicks()

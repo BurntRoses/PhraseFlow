@@ -269,12 +269,10 @@ struct CapsuleView: View {
           }
           if desk.offersFieldChoice { FieldChoice(d:desk) }
           else if desk.awaitingReview { ReviewAction(d:desk) }
-          if followUp {
-            capsuleButton(desk.copied ? "checkmark" : "doc.on.doc",desk.copyLabel){desk.copyCurrent()}
-            if !desk.awaitingReview && p.width >= 410 {capsuleButton("pencil", "修改正文"){desk.editPanelResult()}}
-          } else {
-            copyButton
+          if !desk.awaitingReview && !desk.offersFieldChoice {
+            capsuleButton("pencil", "修改正文"){desk.editPanelResult()}
           }
+          copyButton
           }
         }
         if !preview && desk.phase == .result { CapsuleClose(d:desk) }
