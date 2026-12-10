@@ -147,7 +147,24 @@ enum Transcript {
     s = s.mapping("(电话(?:号码)?|手机(?:号码)?|验证码)([：: ]*)([零〇一二三四五六七八九幺]{4,16})") { m in
       m[1] + m[2] + (serial(m[3].replacingOccurrences(of: "幺", with: "一")) ?? m[3])
     }
-    let units = "毫秒|秒钟|分钟|小时|毫升|毫克|千克|公斤|公里|千米|厘米|毫米|摄氏度|字节|千瓦|美元|元钱|元整|元(?=[，。；！？\\s]|$)|米每秒"
+    // Spoken Roman numerals and formal Chinese numerals need explicit context.
+    // A product name or an ordinary amount should never be changed to financial characters.
+    s = s.mapping("(罗马数字)([ \t：:]*)(大写|小写)?([ \t]*)(\(cn)|[0-9]{1,4})(?![零〇一二两三四五六七八九十百千万亿0-9点])") { m in
+      guard let value=Int(m[5]) ?? integer(m[5]).map(Int.init), (1...3999).contains(value) else {return m[0]}
+      var remainder=value, numeral=""
+      for (amount, symbol) in [(1000,"M"),(900,"CM"),(500,"D"),(400,"CD"),(100,"C"),(90,"XC"),(50,"L"),(40,"XL"),(10,"X"),(9,"IX"),(5,"V"),(4,"IV"),(1,"I")] {
+        while remainder >= amount { numeral += symbol; remainder -= amount }
+      }
+      return m[1] + (m[2].contains("：") || m[2].contains(":") ? m[2] : " ") + (m[3] == "大写" ? numeral : numeral.lowercased())
+    }
+    let ordinary = "零〇一二两三四五六七八九十百千万亿"
+    let formal = "零〇壹贰两叁肆伍陆柒捌玖拾佰仟万亿"
+    s = s.mapping("(人民币大写|金额大写|中文大写)([：: \t]*)(\(cn))(?=元|圆)") { m in
+      let alphabet=Dictionary(uniqueKeysWithValues:zip(ordinary,formal))
+      let amount=m[3].map { alphabet[$0] ?? $0 }.map(String.init).joined().replacingOccurrences(of:"两",with:"贰").replacingOccurrences(of:"〇",with:"零")
+      return m[1]+m[2]+(amount.hasPrefix("拾") ? "壹"+amount : amount)
+    }
+    let units = "毫秒|秒钟|分钟|小时|秒(?=[，。；！？\\s]|$)|%|份(?=[，。；！？\\s]|$)|毫升|毫克|千克|公斤|公里|千米|厘米|毫米|摄氏度|字节|千瓦|美元|元钱|元整|元(?=[，。；！？\\s]|$)|米每秒"
     return s.mapping("(?<![第每零〇一二两三四五六七八九十百千万亿])([负]?)(\(cn)(?:点[零〇一二三四五六七八九]+)?)(?=\(units))") {
       m in
       guard let v = quantity(m[2]) else { return m[0] }
@@ -461,6 +478,12 @@ enum Transcript {
     s = vocabulary.initials.format(s,personal:index.initials)
     s = s.replacing(#"[\t ]+"#, " ").replacing(#"(?<=[，。！？；：、]) +(?=\p{Han})"#, "").replacing(
       #"(?<=\p{Han}) +(?=\p{Han})"#, "")
+    // Tidy decoder gaps around punctuation, contractions and decimal separators.
+    // Actual word boundaries and masked paths, quotes and code keep their spacing.
+    s = s.replacing(#"(?<=[A-Za-z0-9)\]]) +(?=[,.;:!?%\])])"#, "")
+      .replacing(#"(?<=[(\[]) +(?=[A-Za-z0-9])"#, "")
+      .replacing(#"(?i)(?<=[A-Z]) *(['’]) *(?=(?:s|t|re|ve|ll|d|m)\b)"#, "$1")
+      .replacing(#"(?<=\d) *\. *(?=\d\b|\d)"#, ".")
     if let classics = vocabulary.classics {
       let pieces = classics.assess(s, enabled: vocabulary.enabled, bias: vocabulary.bias, final: final, previous: index.previousLine, hanAlphabet: index.hanAlphabet, titleMarkers:literals.titles, decoderLayout:decoderLayout).pieces
       if !pieces.isEmpty {
@@ -523,16 +546,17 @@ enum Transcript {
     if han, level != .literal, result.count >= 7, let last = result.last, "，,".contains(last) {
       let body = String(result.dropLast()).trimmed
       if !["因为", "所以", "比如", "例如", "以及", "然后"].contains(where: body.hasSuffix) {
-        result = body + (body.hasSuffix("吗") || body.hasSuffix("么") ? "？" : "。")
+        result = body + SpeechLayout.ending(for:body,chinese:true,level:level)
       }
     }
-    if han, result.count >= 7, let last = result.last, !"。！？!?….,，:：；;”’）)」』".contains(last) {
-      result += result.range(of: #"(?:吗|么|怎么办)$"#, options: .regularExpression) != nil ? "？" : "。"
+    if han, let last = result.last, !"。！？!?….,，:：；;”’）)」』".contains(last) {
+      let ending=SpeechLayout.ending(for:result,chinese:true,level:level)
+      if result.count >= 7 || ending != "。" && level != .literal {result += ending}
     }
     if !han, result.range(of: #"^[A-Za-z][A-Za-z0-9 ,’'\-]+$"#, options: .regularExpression) != nil,
       result.split(separator: " ").count >= 4
     {
-      result += "."
+      result += SpeechLayout.ending(for:result,chinese:false,level:level)
     }
     return result
   }

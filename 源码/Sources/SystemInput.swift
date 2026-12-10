@@ -287,10 +287,11 @@ struct InsertOutcome {
 
 // The owner is identified by Launch Services, never by inspecting the contents of a chat.
 enum InputRouting {
-  enum Route { case editor, responder, unavailable, protected }
+  enum Route { case editor, responder, muse, unavailable, protected }
   static func route(_ identifier: String?) -> Route {
     guard let id = identifier?.lowercased(), !id.isEmpty else { return .unavailable }
-    let composers = ["com.tencent.xinwechat", "com.tencent.wechat", "com.tencent.xin", "com.meta.endo"]
+    let composers = ["com.tencent.xinwechat", "com.tencent.wechat", "com.tencent.xin"]
+    if id == "com.meta.endo" { return .muse }
     if composers.contains(id) { return .responder }
     if composers.contains(where: { id.hasPrefix($0 + ".") }) { return .unavailable }
     if ["com.apple.loginwindow", "com.apple.securityagent", "com.apple.authorizationhost"].contains(id) { return .protected }
@@ -687,18 +688,18 @@ struct InputTarget: ReviewRecipient {
     let original: Self
     let route = InputRouting.route(identifier)
     switch route {
-    case .editor:
+    case .editor, .muse:
       original = editor()
       guard original.field == .unknown || original.field == .nonText else { return original }
     case .unavailable: return Self(pid:pid,element:nil,window:nil,range:nil,field:.nonText)
     case .protected: return Self(pid:pid,element:nil,window:nil,range:nil,field:.secure)
     case .responder: original = Self(pid:pid,element:nil,window:nil,range:nil,field:.unknown)
     }
-    switch ResponderPaste.capture(pid: pid, privateComposer: route == .responder) {
+    switch ResponderPaste.capture(pid: pid, privateComposer: route == .responder, muse: route == .muse) {
     case .ready(let binding):
       var target = Self(pid:pid,element:nil,window:binding.window,range:nil,field:.composer)
       target.responder = binding; return target
-    case let .opening(window,focus) where route == .responder:
+    case let .opening(window,focus) where route == .responder || route == .muse:
       var target=Self(pid:pid,element:nil,window:window,range:nil,field:.unknown)
       target.unresolved=true; target.openingResponderFocus=focus; return target
     case .opening: return original
@@ -975,12 +976,20 @@ struct InputTarget: ReviewRecipient {
       out.readBack={
         guard let active=currentEditor(), now.sameEditor(as:active), let e=active.element else {return nil}
         if now.originalLength == nil || active.originalLength == nil {
-          return InsertionEvidence.advanced(from:now.range,to:active.range,text:text,read:{observe(e,$0,active.originalLength)}) ? .inserted : nil
+          guard InsertionEvidence.advanced(from:now.range,to:active.range,text:text,read:{observe(e,$0,active.originalLength)}),
+                let start=now.range?.location else {return nil}
+          var confirmed=InsertOutcome.inserted
+          if let count=active.originalLength ?? (start == 0 ? text.utf16.count : nil) {
+            confirmed.passage=Passage.verified(target:now,document:now.document,start:start,text:text,count:count)
+          }
+          return confirmed
         }
         guard let evidence, let count=active.originalLength,
               let match=evidence.match(count:count,selection:active.range,read:{observe(e,$0,count)}) else {return nil}
         var confirmed=InsertOutcome.inserted
-        if match == .ordinary, let doc=now.document {confirmed.passage=Passage.verified(target:now,document:doc,start:evidence.selection.location,text:text,count:count)}
+        if !now.inWebEditor || now.document != nil {
+          confirmed.passage=Passage.verified(target:now,document:now.document,start:match == .wholeField ? 0 : evidence.selection.location,text:text,count:count)
+        }
         return confirmed
       };return out
     }
@@ -1022,13 +1031,14 @@ extension InputTarget {
   }
   struct Passage {
     enum Write { case replaced, changed, unconfirmed }
-    fileprivate let target: InputTarget, document: Document, start: Int
+    fileprivate let target: InputTarget, document: Document?, start: Int
     fileprivate var text: String, count: Int
     func covers(_ original: String) -> Bool { text.utf16.elementsEqual(original.utf16) }
     var appName: String { NSRunningApplication(processIdentifier: target.pid)?.localizedName ?? "原应用" }
     private var range: CFRange { CFRange(location: start, length: text.utf16.count) }
     private var caret: CFRange { CFRange(location: start + range.length, length: 0) }
-    fileprivate static func verified(target: InputTarget, document: Document, start: Int, text: String, count: Int) -> Self? {
+    fileprivate static func verified(target: InputTarget, document: Document?, start: Int, text: String, count: Int) -> Self? {
+      guard !target.inWebEditor || document != nil else {return nil}
       let receipt = Self(target: target, document: document, start: start, text: text, count: count)
       guard let e = target.element, InputTarget.canSet(e, kAXSelectedTextRangeAttribute),
         receipt.matches(selection:receipt.caret) else { return nil }
@@ -1051,9 +1061,17 @@ extension InputTarget {
       let now = InputTarget.focused(in: target.pid)
       guard now.editable, !now.protected, let el = now.element, CFEqual(el,e), let win = now.window, CFEqual(win,w),
         now.document == document, let selected = now.range, selected.location >= 0, selected.length >= 0, selected.location <= count, selected.length <= count-selected.location,
-        InputTarget.length(e) == count, let actual = InputTarget.slice(e, range), actual.utf16.elementsEqual(text.utf16)
+        now.originalLength == count || (now.originalLength == nil && range.location == 0 && range.length == count)
       else { return nil }
-      return selected
+      let actual: String?
+      if now.originalLength == nil {
+        guard count <= 16_384 else { return nil }
+        actual=InputTarget.attr(e,kAXValueAttribute) as? String
+      } else {
+        actual=InputTarget.observedRun(range,count:count,ranged:{InputTarget.slice(e,range)},
+                                        whole:{InputTarget.attr(e,kAXValueAttribute) as? String})
+      }
+      return actual?.utf16.elementsEqual(text.utf16) == true ? selected : nil
     }
     static func mappedCaret(_ point:Int,start:Int,oldLength:Int,replacement:String)->Int {
       let end=start+oldLength, n=(replacement as NSString).length
@@ -1061,19 +1079,21 @@ extension InputTarget {
       let offset=min(point-start,n)
       return offset==n ? start+n : start+(replacement as NSString).rangeOfComposedCharacterSequence(at:offset).location
     }
-    private func restoreCaret(_ point:Int,oldLength:Int) {
-      let location=Self.mappedCaret(point,start:start,oldLength:oldLength,replacement:text)
-      guard location != caret.location,location>=0,location<=count,let e=target.element,matches(selection:caret) else{return}
-      _=InputTarget.select(CFRange(location:location,length:0),in:e)
+    private func restoreSelection(_ prior:CFRange,oldLength:Int) {
+      let location=Self.mappedCaret(prior.location,start:start,oldLength:oldLength,replacement:text)
+      let end=Self.mappedCaret(prior.location+prior.length,start:start,oldLength:oldLength,replacement:text)
+      guard location>=0,end>=location,end<=count,let e=target.element,matches(selection:caret),
+            location != caret.location || end != location else{return}
+      _=InputTarget.select(CFRange(location:location,length:end-location),in:e)
     }
     func replace(with value:String, complete:@escaping(Write,Self?)->Void) {
-      guard target.inWebEditor else {
+      guard target.inWebEditor || target.element.map({!InputTarget.canSet($0,kAXSelectedTextAttribute)}) == true else {
         var updated=self;let result=updated.replaceNative(with:value);complete(result,result == .replaced ? updated : nil);return
       }
       // Use a real paste for web-based editors so their draft state and undo history receive
       // the change. Never reactivate a background tab or send a second paste if a read lags.
       func atFront()->Bool { NSWorkspace.shared.frontmostApplication?.processIdentifier==target.pid }
-      guard !value.isEmpty,atFront(),let prior=verifiedSelection(),prior.length==0,let e=target.element,InputTarget.select(range,in:e) else {complete(.changed,nil);return}
+      guard !value.isEmpty,atFront(),let prior=verifiedSelection(),let e=target.element,InputTarget.select(range,in:e) else {complete(.changed,nil);return}
       guard !target.paste(value,stillHere:{atFront() && self.matches(selection:self.range)}).keep else {
         if atFront(),matches(selection:range) {_=InputTarget.select(prior,in:e)}; complete(.changed,nil);return
       }
@@ -1082,12 +1102,12 @@ extension InputTarget {
       pending.readBack={
         guard atFront(),updated.acknowledged() else {return nil}; var out=InsertOutcome.inserted;out.passage=updated;return out
       };pending.resolved { answer in
-        answer.passage?.restoreCaret(prior.location,oldLength:self.range.length)
+        answer.passage?.restoreSelection(prior,oldLength:self.range.length)
         complete(answer.passage == nil ? .unconfirmed : .replaced,answer.passage)
       }
     }
     private mutating func replaceNative(with value: String) -> Write {
-      guard !value.isEmpty, let prior=verifiedSelection(),prior.length==0, let e = target.element,
+      guard !value.isEmpty, let prior=verifiedSelection(), let e = target.element,
         InputTarget.canSet(e, kAXSelectedTextAttribute), InputTarget.select(range, in: e) else { return .changed }
       // Read back the selection, text and owner after selecting. Never set the whole document,
       // search for an occurrence, send keystrokes, or write into an arbitrary current selection.
@@ -1098,7 +1118,7 @@ extension InputTarget {
       let status = AXUIElementSetAttributeValue(e, kAXSelectedTextAttribute as CFString, value as CFString)
       let updated = Self(target: target, document: document, start: start, text: value, count: count-range.length+value.utf16.count)
       guard status == .success, updated.acknowledged() else { return .unconfirmed }
-      updated.restoreCaret(prior.location,oldLength:range.length)
+      updated.restoreSelection(prior,oldLength:range.length)
       text = value; count = updated.count
       return .replaced
     }

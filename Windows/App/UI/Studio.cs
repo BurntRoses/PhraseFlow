@@ -30,7 +30,7 @@ internal sealed partial class Workspace {
         if(history&&!d.HasTextChanges&&d.Mark.Length==0){d.Cancel();return;}
         if(await Confirm(history?"放弃修改？":"放弃这次听写？",history?"原定稿会保留。":"本段不会保存或输入。","放弃",history?"继续修改":"继续审阅"))d.Cancel();}
     void Review(bool history=false){
-        confirm=Act(d.CanDeliver?"确认并输入":d.EditingHistory?"保存修改":"确认定稿",AcceptEditor,true);
+        confirm=Act(d.CanReplace?"确认替换":d.CanDeliver?"确认并输入":d.EditingHistory?"保存修改":"确认定稿",AcceptEditor,true);
         var commit=Row(Act("取消",Discard),confirm);if(!history){var title=T(d.EditingHistory?"修改定稿":"待审阅",15,true);title.VerticalAlignment=VerticalAlignment.Center;insetHeader.Content=Sides(title,commit,225);insetHeader.Margin=new(0,0,0,12);}
         // WinUI's native text buffer can surface CR instead of LF. Match the saved draft's newline convention.
         string newline=System.Text.RegularExpressions.Regex.Match(d.Text,@"\r\n|\r|\n").Value;if(newline.Length==0)newline="\n";
@@ -89,7 +89,7 @@ internal sealed partial class Workspace {
     void UpdateStudio(){if(live!=null&&live.Text!=d.Text){live.Text=d.Text;if(liveScroll is {} viewer)DispatcherQueue.TryEnqueue(()=>{if(liveScroll==viewer)viewer.ChangeView(null,viewer.ScrollableHeight,null,true);});}if(clock!=null)clock.Text=d.Phase is Phase.Listening or Phase.Result?TimeSpan.FromSeconds(d.Seconds).ToString(@"m\:ss"):"";WaveReading();
         if(editor==null||d.Phase!=Phase.Review)return;
         if(!composing&&editor.Text.ReplaceLineEndings("\n")!=d.Text.ReplaceLineEndings("\n")){syncing=true;try{editor.Text=d.Text;}finally{syncing=false;}}
-        if(confirm!=null){confirm.IsEnabled=!composing&&!string.IsNullOrWhiteSpace(d.Text);string label=d.CanDeliver?"确认并输入":d.EditingHistory?"保存修改":"确认定稿";confirm.Content=label;Name(confirm,label);}if(undo!=null)undo.IsEnabled=d.CanUndo;
+        if(confirm!=null){confirm.IsEnabled=!composing&&!string.IsNullOrWhiteSpace(d.Text);string label=d.CanReplace?"确认替换":d.CanDeliver?"确认并输入":d.EditingHistory?"保存修改":"确认定稿";confirm.Content=label;Name(confirm,label);}if(undo!=null)undo.IsEnabled=d.CanUndo;
         if(historyLevel!=null){int mode=Array.IndexOf(Levels,d.ReviewLevel);historyLevel.Text=mode>=0?LevelNames[mode]:d.ReviewLevel;}
         if(formatMenu!=null)foreach(var item in formatMenu.Items.OfType<ToggleMenuFlyoutItem>())item.IsChecked=Equals(item.Tag,d.ReviewLevel);
         if(compareToggle!=null)compareToggle.Visibility=d.HasTextChanges?Visibility.Visible:Visibility.Collapsed;

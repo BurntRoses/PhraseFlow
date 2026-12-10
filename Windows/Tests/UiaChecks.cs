@@ -30,6 +30,8 @@ internal static partial class Checks {
             Send("OTHER");var neighbor=Snap();Ok(neighbor!=null&&neighbor.Focus==anchor!.Focus&&neighbor.Runtime!=anchor.Runtime&&Rejected(()=>TargetInput.Write(anchor,"勿写")),"UIA rejects same HWND with another focused control");
             Send("FIRST");var receipt=TargetInput.Write(Snap(),"定稿与 AI");var state=Send("READ");Ok(receipt.Text=="定稿与 AI"&&state.GetProperty("first").GetString()==receipt.Text&&state.GetProperty("other").GetString()==""&&state.GetProperty("enter").GetInt32()==0,"UIA inserts into verified empty field, without Enter or sibling change");
             Ok(Rejected(()=>TargetInput.Write(Snap(),"保留已有内容"))&&Send("READ").GetProperty("first").GetString()==receipt.Text,"UIA refuses whole-value overwrite in a nonempty control");
+            var updated=TargetInput.Write(receipt.After,"修订稿与 AI",receipt);
+            Ok(Send("READ").GetProperty("first").GetString()==updated.Text,"UIA replaces the exact complete text from its previous write");
             Send("READONLY");Ok(Snap()==null,"UIA refuses read-only field");Send("SECRET");Ok(Snap()==null&&!TargetInput.AllowedToRecord(Key()),"UIA password blocks recording and delivery");write.WriteLine("CLOSE");}
         finally{if(!child.WaitForExit(2000))child.Kill();}}
 }

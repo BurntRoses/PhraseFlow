@@ -62,6 +62,16 @@ enum SpeechLayout {
     }
     return s
   }
+  static func ending(for text:String, chinese:Bool, level:EditLevel) -> String {
+    let clause = String(text.suffix(96).reversed().prefix { !(terminal + commas + "\n").contains($0) }.reversed()).trimmed
+    if chinese {
+      if clause.range(of:#"(?:吗|么|怎么办|如何是好)$"#,options:.regularExpression) != nil { return "？" }
+      if level != .literal, clause.range(of:#"^(?:哇|哇塞|天哪|天呐|太棒了|太好了|恭喜你|真了不起)(?:[！啊呀呢]|$)"#,options:.regularExpression) != nil { return "！" }
+      return "。"
+    }
+    if level != .literal, clause.range(of:#"(?i)^(?:wow|hooray|oh my goodness|that['’]s amazing)(?:[ ,]|$)"#,options:.regularExpression) != nil { return "!" }
+    return "."
+  }
   private static func openLiteral(_ t: String) -> Bool {
     for (a, b): (Character, Character) in [("“", "”"), ("「", "」"), ("『", "』"), ("‘", "’"), ("《", "》")] {
       if let i = t.lastIndex(of: a), t.lastIndex(of: b).map({ $0 < i }) ?? true { return true }
@@ -115,35 +125,27 @@ enum SpeechLayout {
       (String(tail.suffix(16)) + String(head.prefix(16))).range(
         of: #"\p{Han}"#, options: .regularExpression) != nil
     let newTopic = startsParagraph(head, after:a, level:level)
-    guard part.pause >= 0.7 || newTopic else { return Transcript.join(a, b) }
-    let hanging = [
-      "因为", "如果", "为了", "比如", "以及", "然后把", "我们在", "前往", "百分之", "也就是", "一共是", "分别是", "我想说", "我的",
-      "我们要", "分为", "叫作", "叫做",
-    ].contains(where: tail.hasSuffix)
-    let dependent = ["的", "和", "以及", "或者", "而且", "毫秒", "千克", "公里", "分钟", "个百分点"].contains(
-      where: head.hasPrefix)
-    let quantity =
-      "0123456789一二三四五六七八九十百千万两零".contains(last)
-      && (first.isNumber || "个点分秒年月日元米克人次章".contains(first))
-    if hanging || dependent || quantity || openLiteral(tail) { return Transcript.join(a, b) }
-    let strong = part.pause >= 1.75 || newTopic
-    let closed = terminal.contains(last)
-    let lastClause = tail.reversed().prefix { !(terminal + commas).contains($0) }.count
-    let sentence = strong || lastClause >= (chinese ? 8 : 28)
-    let period = chinese ? (["吗", "么", "怎么办"].contains(where: tail.hasSuffix) ? "？" : "。") : "."
-    var previous = a
-    if !closed {
-      if commas.contains(last) {
-        if strong {
-          previous.removeLast()
-          previous += period
-        }
-      } else {
-        previous += sentence ? period : (chinese ? "，" : ",")
-      }
+    if newTopic {
+      let body = commas.contains(last) ? String(a.dropLast()) : a
+      return body + (body.last.map { terminal.contains($0) } == true ? "" : ending(for:body, chinese:chinese, level:level)) + "\n\n" + b
     }
-    // A breath can close a sentence. Only a change of subject or an actual list starts a paragraph.
-    return previous + (newTopic ? "\n\n" : chinese ? "" : " ") + b
+    if terminal.contains(last) || commas.contains(last) {
+      return a + (chinese ? "" : " ") + b
+    }
+    guard level != .literal, !openLiteral(tail) else { return Transcript.join(a, b) }
+    // A decoder endpoint can occur anywhere. Add a separator only when the words
+    // on both sides support it, even when there was a long thinking pause.
+    let question = tail.range(of: #"(?<!怎)[吗么]$|怎么办$|(?:能不能|可不可以)[\p{Han}]{1,18}$"#, options:.regularExpression) != nil
+    let independent = head.range(of: #"^(?:我(?:们)?|你(?:们)?|他(?:们)?|大家|这次|这件事|这个问题)(?:还要|打算|决定|觉得|认为|希望|需要|可以|准备|已经|就是|能不能|要不要)"#, options:.regularExpression) != nil
+    let complete = tail.range(of: #"(?:完成了|准备好了|结束了|已经[^，。！？]{1,21}(?:好了|完了)|没问题|不会再改了)$"#, options:.regularExpression) != nil
+    if chinese, independent, question || complete {
+      return a + ending(for:tail, chinese:true, level:level) + b
+    }
+    if chinese, tail.range(of:#"(?:了|的确如此|也行|没问题|很重要)$"#, options:.regularExpression) != nil,
+       head.range(of:#"^(?:不过|但是|因此|所以)(?=我|你|他|这次|大家|还要|需要)"#,options:.regularExpression) != nil {
+      return a + "，" + b
+    }
+    return Transcript.join(a, b)
   }
 }
 

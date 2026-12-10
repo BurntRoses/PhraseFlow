@@ -11,13 +11,20 @@ namespace PhraseFlow;
 internal sealed partial class Capsule {
     const long NoActivate=0x08000000, ToolWindow=0x80;
     [DllImport("user32")] static extern bool SetForegroundWindow(nint window);
-    readonly C.TextBox field=new(){AcceptsReturn=true,TextWrapping=W.TextWrapping.Wrap,MinLines=2,MaxLines=5,
+    readonly C.TextBox field=new(){IsUndoEnabled=true,AcceptsReturn=true,TextWrapping=W.TextWrapping.Wrap,MinLines=2,MaxLines=5,
         VerticalScrollBarVisibility=C.ScrollBarVisibility.Auto,Visibility=W.Visibility.Collapsed,Margin=new(2,7,1,0),Padding=new(9,2,4,3),BorderThickness=new(2,0,0,0)};
-    Guid? editId; string openingText=""; nint returnWindow; bool composingText;
+    Guid? editId; string openingText=""; nint returnWindow; bool composingText,openedResult;
     internal bool EditingInline=>editId.HasValue;
     void PrepareEditor(){
         var template=new C.ControlTemplate(typeof(C.TextBox)){VisualTree=EditorHost()};field.Template=template;
-        AutomationProperties.SetName(field,"胶囊草稿"); stack.Children.Add(field);
+        AutomationProperties.SetName(field,"悬浮窗正文");
+        stack.Children.Add(field);
+        body.PreviewMouseLeftButtonDown+=(_,e)=>{
+            if(d.Phase is not (Phase.Review or Phase.Result))return;
+            var point=body.PointToScreen(e.GetPosition(body));
+            BeginInline(point);
+            e.Handled=EditingInline;
+        };
         PreviewKeyDown+=(_,e)=>{
             if(!EditingInline||composingText||e.Key==Key.ImeProcessed)return;
             bool ctrl=Keyboard.Modifiers==ModifierKeys.Control;
@@ -39,19 +46,28 @@ internal sealed partial class Capsule {
         SetWindowPos(handle,0,0,0,0,0,0x37); // FRAMECHANGED | NOACTIVATE | NOZORDER | NOMOVE | NOSIZE
         Focusable=editing;
     }
-    void BeginInline(){
+    void BeginInline()=>BeginInline(null);
+    void BeginInline(W.Point? pointer){
         if(EditingInline)return;
-        if(d.Phase==Phase.Result)d.EditResult();
-        if(d.Phase!=Phase.Review||d.HistorySession||d.EditingId is not {} id||handle==0)return;
+        if(d.HistorySession||d.EditingId is not {} id||handle==0)return;
+        openedResult=d.Phase==Phase.Result;
+        if(openedResult)d.EditResult();
+        if(d.Phase!=Phase.Review)return;
         editId=id;openingText=field.Text=d.Text;composingText=false;returnWindow=TargetInput.GetForegroundWindow();
         // Never choose a new destination for this dictation or force focus back to an unrelated window.
         if(returnWindow!=d.ScreenWindow&&returnWindow!=deskWindow)returnWindow=0;
         EditorStyle(true);Refresh();
         Activate();if(TargetInput.GetForegroundWindow()!=handle)SetForegroundWindow(handle);
         if(TargetInput.GetForegroundWindow()!=handle||!field.Focus()){EndInline(true);Refresh();d.Note("未取得编辑焦点，请在听写页修改。");return;}
-        field.CaretIndex=field.Text.Length;field.ScrollToEnd();
+        field.CaretIndex=field.Text.Length;
+        field.ScrollToEnd();
+        if(pointer is {} point){
+            field.UpdateLayout();
+            int index=field.GetCharacterIndexFromPoint(field.PointFromScreen(point),true);
+            if(index>=0)field.CaretIndex=index;
+        }
     }
-    void FinishInline(bool apply){
+    async void FinishInline(bool apply){
         if(!EditingInline||composingText)return;
         if(apply&&d.Text!=openingText){d.Note("草稿已在别处修改，请复制需要保留的文字。");return;}
         if(apply&&string.IsNullOrWhiteSpace(field.Text)){field.Focus();return;}
@@ -59,12 +75,20 @@ internal sealed partial class Capsule {
         // WPF exposes paragraph breaks as CRLF; keep the spelling of an unchanged draft intact.
         if(edited.ReplaceLineEndings("\n")==openingText.ReplaceLineEndings("\n"))edited=openingText;
         else edited=edited.ReplaceLineEndings("\n");
+        bool wasResult=openedResult;
         EndInline(true);
-        if(apply&&d.Phase==Phase.Review&&d.EditingId==id){d.EndManualEdit();d.Edit(edited);d.EndManualEdit();}
-        Refresh(); // Still in Review. Only the separate confirmation can save or deliver.
+        if(d.Phase==Phase.Review&&d.EditingId==id){
+            if(apply){
+                d.EndManualEdit();
+                d.Edit(edited);
+                d.EndManualEdit();
+                await d.Accept(true);
+            }else if(wasResult)d.CancelResultEdit();
+        }
+        Refresh();
     }
     void EndInline(bool restore){
-        var back=returnWindow;returnWindow=0;editId=null;composingText=false;openingText="";
+        var back=returnWindow;returnWindow=0;editId=null;composingText=openedResult=false;openingText="";
         var foreground=TargetInput.GetForegroundWindow()==handle;EditorStyle(false);field.Visibility=W.Visibility.Collapsed;field.Text="";
         if(restore&&foreground&&back!=0)SetForegroundWindow(back); // No fallback: never activate another editor.
     }

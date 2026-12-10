@@ -848,7 +848,7 @@ final class Desk: ObservableObject {
       return true
     } catch { message = "这条记录未能保存，请复制定稿。"; return false }
   }
-  private func presentResult(_ out: InsertOutcome, id: UUID) {
+  private func presentResult(_ out: InsertOutcome, id: UUID, offerSuggestions:Bool=true) {
     tag = id
     if out.readBack != nil {
       let revision=lastID,text=last
@@ -856,7 +856,7 @@ final class Desk: ObservableObject {
       status="正在核对输入"; icon="text.cursor"; onChange?()
       out.resolved { [weak self] receipt in
         guard let self,self.tag==id else {return}; self.confirming=false
-        guard self.lastID==revision,self.last==text else {return}; self.presentResult(receipt,id:id)
+        guard self.lastID==revision,self.last==text else {return}; self.presentResult(receipt,id:id,offerSuggestions:offerSuggestions)
       };return
     }
     status = out.title
@@ -868,7 +868,7 @@ final class Desk: ObservableObject {
     mayHaveDelivered = out.mayHaveReachedEditor
     delivered = out.passage.flatMap { passage in lastID.map { ($0, passage) } }
     showEdits = false
-    followUp = options.showCapsule && hasApplicableChoices && options.askAboutSuggestions ? FollowUp(id:id,view:.prompt) : nil
+    followUp = offerSuggestions && options.showCapsule && hasApplicableChoices && options.askAboutSuggestions ? FollowUp(id:id,view:.prompt) : nil
     phase = out.keep || followUp != nil ? .result : .idle
     onChange?(); onMenu?()
     if phase == .result {hide(in:resultDwell)} else {pending?.cancel()}
@@ -904,6 +904,9 @@ final class Desk: ObservableObject {
         self.onChange?()
       }
     }
+  }
+  var canReplaceDelivered: Bool {
+    options.autoInsert && allowInsert && delivered?.id == lastID && delivered?.passage.covers(last) == true
   }
   var canSendReviewed: Bool {
     awaitingReview && options.autoInsert && heldReview?.options.autoInsert == true
@@ -966,15 +969,22 @@ final class Desk: ObservableObject {
       rememberChange(learningBase,text,record:id,picked:readingTrail.filter{$0.id==id && $0.inDraft}.flatMap(\.picked)); heldReview=nil; awaitingReview=false; choosingField=false; editing=false;panelEditing=false
       readingChoices=readingChoices.filter{$0.range(in:text) != nil};followUp=nil;readingEdit=nil;draft=text;last=text;stable=text;tail="";showEdits=false
       onChange?()
-      if let to { confirming=true; to.insertReviewed(text) { [weak self] out in guard let self,self.lastID==id else{return};self.confirming=false;self.presentResult(out,id:id) } }
-      else {presentResult(entry.target?.retainedOutcome ?? .available,id:id)}
+      if let to { confirming=true; to.insertReviewed(text) { [weak self] out in guard let self,self.lastID==id else{return};self.confirming=false;self.presentResult(out,id:id,offerSuggestions:false) } }
+      else {presentResult(entry.target?.retainedOutcome ?? .available,id:id,offerSuggestions:false)}
     } else {
       // Release the panel's keyboard focus before attempting the original editor. Only a verified
       // insertion receipt may replace text; changing an older history entry never writes outside the app.
       if wasPanel {panelEditing=false;onChange?()}
-      if before != text, !setReading(text,id:id,inDraft:false,pool:readingChoices,from:.dictate,manual:true) {panelEditing=wasPanel;onChange?();return}
+      if before != text, !setReading(text,id:id,inDraft:false,pool:readingChoices,from:.dictate,manual:true,closeAfterReplace:wasPanel) {
+        panelEditing=wasPanel;onChange?();return
+      }
       rememberChange(learningBase,text,record:id,picked:readingTrail.filter{$0.id==id && $0.inDraft}.flatMap(\.picked)); editing=false;panelEditing=false;readingEdit=nil;draft=text
-      if before == text {status="定稿未改动"}; onChange?();if phase == .result && !confirming {hide(in:resultDwell)}
+      if before == text {status="定稿未改动"}
+      onChange?()
+      if phase == .result && !confirming {
+        if wasPanel && (!needsCopy || !mayHaveDelivered) {dismiss()}
+        else {hide(in:resultDwell)}
+      }
     }
   }
   @discardableResult func startHistory(_ row:Record) -> Bool {
@@ -1072,6 +1082,12 @@ final class Desk: ObservableObject {
     }
     onChange?();onMenu?()
   }
+  func choosePanelReading(_ choices:[ReadingChoice]) {
+    guard !confirming, !recordingBusy else { return }
+    if !panelEditing {editLast(open:false,inPanel:true)}
+    guard panelEditing else {return}
+    chooseReading(choices)
+  }
   func chooseReading(_ choices: [ReadingChoice]) {
     guard !recordingBusy, let id=lastID,
       let edit=ReadingEdits.apply(choices,in:reviewText,pool:readingChoices) else {return}
@@ -1120,7 +1136,7 @@ final class Desk: ObservableObject {
     undoEvidence(e);_=readingTrail.popLast(); updateReplayNotice(id,"已撤销上次替换")
   }
   // Only a current dictation can revise its verified original passage; history and drafts stay local.
-  private func setReading(_ text: String, id: UUID, inDraft: Bool, pool: [ReadingChoice], from origin: Page, manual:Bool = false, mode:EditLevel?=nil, source:String?=nil) -> Bool {
+  private func setReading(_ text: String, id: UUID, inDraft: Bool, pool: [ReadingChoice], from origin: Page, manual:Bool = false, mode:EditLevel?=nil, source:String?=nil, closeAfterReplace:Bool=false) -> Bool {
     if inDraft {
       draft = text
       if awaitingReview { stable = text }
@@ -1147,11 +1163,18 @@ final class Desk: ObservableObject {
           case .unconfirmed:self.status="已更新定稿，请核对原处文字"
           }
           if let r=self.rehearing,r.recordID==id,r.stage != .working,r.origin == .dictate {r.done(self.status)}
-          self.onChange?();self.onMenu?();if self.phase == .result && !self.editing {self.hide(in:self.resultDwell)}
+          self.onChange?();self.onMenu?()
+          if closeAfterReplace, result == .replaced {
+            DispatchQueue.main.async { [weak self] in
+              guard let self,self.lastID==id,self.last==text,self.phase == .result else {return}
+              self.dismiss()
+            }
+          } else if self.phase == .result && !self.editing {self.hide(in:self.resultDwell)}
           if self.pendingPicks != nil {DispatchQueue.main.async { [weak self] in self?.flushPicks() }}
         }
       }
       readingChoices = pool.filter { $0.applying(to: text) != nil }
+      if closeAfterReplace {followUp=nil}
     }
     showEdits = false; onChange?(); onMenu?(); return true
   }

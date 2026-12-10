@@ -106,17 +106,23 @@ internal sealed partial class Workspace {
                     async Task<System.Windows.Controls.TextBox> OpenPencil(){ClickCapsule(capsule,"编辑定稿");await Until(()=>capsule.EditingInline&&System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.TextBox,"focus inline editor");return (System.Windows.Controls.TextBox)System.Windows.Input.Keyboard.FocusedElement;}
                     var inline=await OpenPencil();inline.Text=original+"未采纳";ClickCapsule(capsule,"取消胶囊修改");await Until(()=>!capsule.EditingInline&&TargetInput.GetForegroundWindow()==deskHwnd,"return from inline cancel");
                     Assert(d.Text==original&&!d.CanUndo&&d.Phase==Phase.Review,"cancelling capsule edit restores original and previous workspace focus");
-                    inline=await OpenPencil();inline.Text=original+"\r\n补记";capsule.SavePreview(Path.Combine(d.Store.Root,"capsule-edit.png"));ClickCapsule(capsule,"完成胶囊修改");await Until(()=>!capsule.EditingInline&&d.Text.ReplaceLineEndings("\n")==original+"\n补记","inline revision");
-                    Assert(d.Phase==Phase.Review&&d.Store.Data.History.Count==0&&d.CanUndo&&editor!.Text.ReplaceLineEndings("\n")==d.Text,"inline Done updates a multiline draft without saving or delivering");
-                    InvokeControl(undo!);await Until(()=>d.Text==original&&!d.CanUndo,"undo capsule revision");
-                    inline=await OpenPencil();inline.Text=original+"胶囊版本";d.Edit(original+"主窗口版本");ClickCapsule(capsule,"完成胶囊修改");await Until(()=>d.Notice.Contains("已在别处修改"),"stale inline guard");
+                    inline=await OpenPencil();
+                    Assert(inline.CaretIndex==inline.Text.Length&&inline.IsUndoEnabled,"inline editor preserves native caret and undo");
+                    inline.Text=original+"\r\n补记";
+                    capsule.SavePreview(Path.Combine(d.Store.Root,"capsule-edit.png"));
+                    ClickCapsule(capsule,"取消胶囊修改");
+                    await Until(()=>!capsule.EditingInline,"cancel multiline capsule draft");
+                    inline=await OpenPencil();inline.Text=original+"胶囊版本";d.Edit(original+"主窗口版本");ClickCapsule(capsule,"确认定稿");await Until(()=>d.Notice.Contains("已在别处修改"),"stale inline guard");
                     Assert(capsule.EditingInline&&inline.Text.EndsWith("胶囊版本")&&d.Text.EndsWith("主窗口版本"),"stale capsule edit retains both drafts");ClickCapsule(capsule,"取消胶囊修改");await Until(()=>!capsule.EditingInline,"close stale capsule");InvokeControl(undo!);await Until(()=>d.Text==original&&!d.CanUndo,"undo changed workspace draft");
                     var edit=editor!;edit.Focus(FocusState.Programmatic);foreach(var suffix in new[]{"校","校订","校订稿"}){edit.Text=original+suffix;await Task.Delay(40);}Assert(ReferenceEquals(editor,edit)&&d.Text==original+"校订稿"&&undo!.IsEnabled,"editing retains textbox");
                     InvokeControl(undo!);await Until(()=>d.Text==original,"undo from toolbar");Assert(editor!.Text==original&&!d.CanUndo&&ReferenceEquals(FocusManager.GetFocusedElement(root.XamlRoot),edit),"one undo; keyboard focus returns to editor");
                     var initial=AppWindow.Size;var hwnd=WinRT.Interop.WindowNative.GetWindowHandle(this);double factor=Math.Max(96,NativeDpi(hwnd))/96d;AppWindow.Resize(new((int)(490*factor),(int)(390*factor)));await Task.Delay(350);
                     Assert(confirm!.IsEnabled&&Inside(confirm)&&Inside(Control("取消")),"both compact review actions remain visible");await CapturePage("review-compact");AppWindow.Resize(initial);await Task.Delay(150);
                     await ClickNamed("取消");await Until(()=>pendingConfirmation?.IsLoaded==true,"discard confirmation");Assert(pendingConfirmation!.DefaultButton==ContentDialogButton.Close,"discard defaults to keeping draft");await CloseDialog(false);Assert(d.Phase==Phase.Review&&d.Text==original,"dismissing discard preserves draft");
-                    var expected=original+"\n\n记录待校订。";editor!.Text=expected;InvokeControl(confirm);await WaitFor(Phase.Result);var row=new Store(d.Store.Root).Data.History.Single();Assert(row.Text==expected&&d.Text==expected&&row.Chapters>0&&row.Raw!=null,"confirmed history and audio survive reload");
+                    var expected=original+"\n\n记录待校订。";inline=await OpenPencil();inline.Text=expected;
+                    ClickCapsule(capsule,"确认定稿");await WaitFor(Phase.Result);
+                    Assert(!capsule.IsVisible&&!capsule.EditingInline,"inline confirmation saves and dismisses the capsule");
+                    var row=new Store(d.Store.Root).Data.History.Single();Assert(row.Text==expected&&d.Text==expected&&row.Chapters>0&&row.Raw!=null,"confirmed history and audio survive reload");
                     Navigate("历史");await Task.Delay(180);await CapturePage("history");double pagerY=Top(Control("选择听写记录")),stampY=Top(Child<TextBlock>(page,t=>t.Text.Contains(" · ")&&t.Text.Contains(":"))!);Assert(Inside(Control("修改定稿")),"history has one contextual toolbar");async Task OpenSaved(){await ClickNamed("修改定稿");await Until(()=>d.Phase==Phase.Review&&current=="历史"&&editor is {IsLoaded:true}&&confirm is {IsLoaded:true},"inline history editor");}
                     await OpenSaved();Assert(Inside(Control("保存修改"))&&!capsule.IsVisible&&sections["历史"].IsChecked==true,"history edits in place without a floating window");
                     Assert(Inside(Control("选择听写记录"))&&!Control("上一条").IsEnabled&&!Control("下一条").IsEnabled&&!Control("清空历史").IsEnabled&&Math.Abs(Top(Control("选择听写记录"))-pagerY)<1&&Math.Abs(Top(historyLevel!)-stampY)<2,"history header and metadata do not jump on entering a one-record draft");

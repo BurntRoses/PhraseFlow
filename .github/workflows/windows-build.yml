@@ -1,0 +1,59 @@
+name: Windows 构建验收
+on:
+  push:
+    branches: [main, 'codex/desktop-*']
+    paths: [Windows/**, 源码/**, .github/workflows/windows-build.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: Windows
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.100'
+      - name: 安装 Swift 6.4.3
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP swift.exe
+          curl.exe --fail --location --retry 3 'https://download.swift.org/swift-6.4.3-release/windows10/swift-6.4.3-RELEASE/swift-6.4.3-RELEASE-windows10.exe' --output $installer
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash $installer).Hash -ne 'A4F1369833F77DE28DBAC998C8DEBE1C1D6044410DC6380238AE61A0D7CE5F77') {
+            throw 'Swift 安装包校验失败'
+          }
+          $process = Start-Process $installer -ArgumentList '/quiet','/norestart' -Wait -PassThru
+          if ($process.ExitCode -notin 0,3010) { throw "Swift 安装失败 ($($process.ExitCode))" }
+      - name: 构建便携版
+        run: |
+          python -X utf8 tools/prepare_assets.py --examples
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -X utf8 tools/build_core.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet publish App/PhraseFlow.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:RestoreLockedMode=true -p:DebugType=None -p:DebugSymbols=false -o artifacts/portable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -X utf8 tools/package.py
+      - name: 检查整理和识别
+        run: |
+          python -X utf8 Tests/algorithm_checks.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -X utf8 Tests/speech_smoke.py
+      - name: 检查输入和悬浮窗
+        run: |
+          dotnet build Tests/Checks.csproj -c Release -r win-x64 -p:RestoreLockedMode=true -o artifacts/checks-final
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & artifacts/checks-final/Checks.exe --input
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -X utf8 tools/verify_ui.py --zip artifacts/dist/PhraseFlow-Windows-x64-portable.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhraseFlow-Windows-x64
+          path: Windows/artifacts/dist/*
+          compression-level: 0

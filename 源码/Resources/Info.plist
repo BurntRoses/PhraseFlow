@@ -22,13 +22,13 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.2.1</string>
+	<string>1.2.2</string>
 	<key>CFBundleVersion</key>
-	<string>43</string>
+	<string>44</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>PhraseFlowReleaseNotes</key>
-	<string>修复在全屏应用中开始听写时悬浮窗偶尔不出现的问题。菜单栏在听写期间保留声纹图标，并以圆点提示录音。</string>
+	<string>悬浮窗修改和候选写法可确认替换原处文字，成功后自动收起。优化光标、撤销、数字、英文空格和断句，适配 Muse 的消息框。</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>

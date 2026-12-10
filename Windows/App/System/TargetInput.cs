@@ -60,10 +60,15 @@ internal static class TargetInput {
         if(key!=Foreground())throw new InvalidOperationException("前台窗口已改变。");return(new(key.Window,key.Focus,key.Pid,id,Hash(body),start,end),body,value);}
     internal static EditorAnchor? Capture(FocusKey key){try{return Inspect(key).anchor;}catch(Exception){return null;}}
     internal static unsafe Insertion Write(EditorAnchor? anchor,string text,Insertion? replacing=null){if(anchor is null||string.IsNullOrEmpty(text)||text.Contains('\0'))throw new InvalidOperationException("没有可验证的输入位置。");
-        var key=new FocusKey(anchor.Window,anchor.Focus,anchor.Pid);var (now,body,value)=Inspect(key);if(now!=anchor)throw new InvalidOperationException("窗口、光标或原文已变化，未写入。");int from=anchor.Start,to=anchor.End;
+        var key=new FocusKey(anchor.Window,anchor.Focus,anchor.Pid);var (now,body,value)=Inspect(key);var expected=replacing==null?anchor:anchor with{Start=now.Start,End=now.End};
+        if(now!=expected)throw new InvalidOperationException("窗口、光标或原文已变化，未写入。");
+        int from=anchor.Start,to=anchor.End;
         if(replacing!=null){from=replacing.Start;to=from+replacing.Text.Length;if(anchor!=replacing.After||to>body.Length||body[from..to]!=replacing.Text)throw new InvalidOperationException("原位文字已改变。");}
-        string inserted=text;if(value!=null){ // A whole-value setter is safe here only for an empty plain field. Never rebuild a user's existing document.
-            if(body.Length!=0||from!=0||to!=0||replacing!=null)throw new InvalidOperationException("该应用无法定点插入；请复制定稿。");if(Inspect(key).anchor!=anchor)throw new InvalidOperationException("输入位置已变化。");value.SetValue(text);
+        string inserted=text;if(value!=null){
+            // Only write an empty field or the exact complete text previously written by us.
+            if(from!=0||to!=body.Length||(replacing==null&&body.Length!=0))throw new InvalidOperationException("该应用无法定点插入；请复制定稿。");
+            if(Inspect(key).anchor!=expected)throw new InvalidOperationException("输入位置已变化。");
+            value.SetValue(text);
         }else{
             if(text.Contains('\n')||text.Contains('\r')){if((Style(key.Focus,-16).ToInt64()&4)==0)throw new InvalidOperationException("单行输入框不能接收多段文字。");inserted=text.ReplaceLineEndings("\r\n");}
             if(replacing!=null){Msg(key.Focus,0xB1,from,to);var check=Inspect(key).anchor;if(check!=(anchor with{Start=from,End=to}))throw new InvalidOperationException("不能确认原位选区。");}

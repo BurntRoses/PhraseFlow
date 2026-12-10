@@ -23,10 +23,15 @@ struct PassageEditor: NSViewRepresentable {
     }
     override func acceptsFirstMouse(for event:NSEvent?) -> Bool { true }
     override func mouseDown(with event:NSEvent) {
-      let hit=reader?.plainOffset(at:characterIndexForInsertion(at:convert(event.locationInWindow,from:nil)))
+      let point=convert(event.locationInWindow,from:nil)
+      let offset=characterIndexForInsertion(at:point)
+      let hit=reader?.plainOffset(at:offset) ?? offset
+      if reader?.config?.editing == true {super.mouseDown(with:event);return}
       guard isEditable else {super.mouseDown(with:event);return}; guard reader?.enter() == true else {return}
       focusForEditing()
-      if let hit {setSelectedRange(NSRange(location:min(hit,string.utf16.count),length:0));return};super.mouseDown(with:event)
+      let caret=NSRange(location:min(hit,string.utf16.count),length:0)
+      setSelectedRange(caret)
+      scrollRangeToVisible(caret)
     }
     override func shouldChangeText(in range:NSRange,replacementString string:String?) -> Bool {
       guard reader?.enter() == true else {return false};return super.shouldChangeText(in:range,replacementString:string)
@@ -35,7 +40,16 @@ struct PassageEditor: NSViewRepresentable {
       if !hasMarkedText(),e.keyCode == 53,reader?.config?.editing == true {reader?.config?.cancel();return};super.keyDown(with:e)
     }
     override func performKeyEquivalent(with e:NSEvent) -> Bool {
-      if !hasMarkedText(),reader?.config?.editing == true,e.modifierFlags.intersection([.command,.option,.control,.shift]) == .command,[1,36,76].contains(e.keyCode) {reader?.config?.save();return true};return super.performKeyEquivalent(with:e)
+      guard !hasMarkedText(), reader?.config?.editing == true, window?.firstResponder === self else {
+        return super.performKeyEquivalent(with:e)
+      }
+      let modifiers=e.modifierFlags.intersection([.command,.option,.control,.shift])
+      if e.charactersIgnoringModifiers?.lowercased() == "z", let undoManager {
+        if modifiers == .command {if undoManager.canUndo {undoManager.undo()};return true}
+        if modifiers == [.command,.shift] {if undoManager.canRedo {undoManager.redo()};return true}
+      }
+      if modifiers == .command, [1,36,76].contains(e.keyCode) {reader?.config?.save();return true}
+      return super.performKeyEquivalent(with:e)
     }
     private weak var joinedCandidates:NSWindow?
     private var originalBehavior:NSWindow.CollectionBehavior = []
@@ -145,6 +159,7 @@ struct PassageEditor: NSViewRepresentable {
       let previous=config, new=token != c.id, oldCompare=previous?.editing == true ? nil : previous?.compare
       let compare=c.editing || c.compare==c.value ? nil : c.compare, font=NSFont.systemFont(ofSize:c.size,weight:.medium)
       let y=contentView.bounds.minY
+      let previousSelection=text.selectedRange()
       if new {followsNewest=true}
       config=c;token=c.id
       if text.isEditable != c.editable {text.isEditable=c.editable}
@@ -171,6 +186,10 @@ struct PassageEditor: NSViewRepresentable {
             text.textStorage?.append(NSAttributedString(string:added,attributes:attrs))
           } else {text.textStorage?.setAttributedString(NSAttributedString(string:c.value,attributes:attrs))}
           text.typingAttributes=attrs;text.defaultParagraphStyle=p;fit()
+          if c.editing, !new, !wasMarked, previousSelection.location != NSNotFound {
+            let start=min(previousSelection.location,c.value.utf16.count)
+            text.setSelectedRange(NSRange(location:start,length:min(previousSelection.length,c.value.utf16.count-start)))
+          }
         }
         if new {scroll(to:c.bottomAtEntry ? bottom : 0)}
       }

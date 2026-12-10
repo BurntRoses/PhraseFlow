@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Carbon
+import CryptoKit
 
 // A private drawing surface can be the first responder without publishing its text.
 // Bind it at key-down. Only inspect focus metadata, never AXValue, selected text,
@@ -10,8 +11,9 @@ final class ResponderPaste {
   private struct Anchor {
     let window: AXUIElement, focus: AXUIElement, caret: CFRange?
     var privateSurface = false
+    var composerStamp: Data? = nil
     func matches(_ other: Self, follow:Bool=false) -> Bool {
-      guard privateSurface == other.privateSurface, CFEqual(window, other.window), CFEqual(focus, other.focus) else { return false }
+      guard privateSurface == other.privateSurface, composerStamp == other.composerStamp, CFEqual(window, other.window), CFEqual(focus, other.focus) else { return false }
       guard let caret else { return other.caret.map { $0.length == 0 } ?? true }
       return other.caret.map { caret.length == 0 && $0.length == 0 && ($0.location == caret.location || (follow && !privateSurface)) } == true
     }
@@ -20,10 +22,11 @@ final class ResponderPaste {
   private let owner: pid_t, app: AXUIElement, initial: Anchor
   private var used = false, moved = false, observer: AXObserver?
   let privateComposer:Bool
+  private let muse:Bool
   var hasIdentifiedCaret:Bool {!initial.privateSurface && initial.caret?.length == 0}
   var window: AXUIElement { initial.window }
   var sameChosenCaret:Bool {
-    guard !used, !moved, hasIdentifiedCaret, case let .ready(now)=Self.snapshot(app,owner,privateComposer:privateComposer) else {return false}
+    guard !used, !moved, hasIdentifiedCaret, case let .ready(now)=Self.snapshot(app,owner,privateComposer:privateComposer,muse:muse) else {return false}
     return initial.matches(now)
   }
   func belongs(to window:AXUIElement, openingFocus:AXUIElement?) -> Bool {
@@ -34,8 +37,8 @@ final class ResponderPaste {
     // Never substitute a sibling or turn an unknown control into an opaque paste target.
     return hasIdentifiedCaret && Self.isWithin(initial.focus,ancestor:openingFocus)
   }
-  private init(_ pid: pid_t, _ application: AXUIElement, _ anchor: Anchor, privateComposer:Bool) {
-    self.privateComposer=privateComposer
+  private init(_ pid: pid_t, _ application: AXUIElement, _ anchor: Anchor, privateComposer:Bool,muse:Bool) {
+    self.privateComposer=privateComposer;self.muse=muse
     owner = pid; app = application; initial = anchor
   }
 
@@ -141,7 +144,7 @@ final class ResponderPaste {
       let minimized=attribute(main,kAXMinimizedAttribute) as? NSNumber,!minimized.boolValue else {return nil}
     return main
   }
-  private static func snapshot(_ app: AXUIElement, _ pid: pid_t, privateComposer: Bool) -> Snapshot {
+  private static func snapshot(_ app: AXUIElement, _ pid: pid_t, privateComposer: Bool, muse:Bool) -> Snapshot {
     guard !IsSecureEventInputEnabled() else { return .protected }
     guard pid > 0, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
           let window = activeWindow(app,privateComposer:privateComposer) else { return .unavailable }
@@ -183,6 +186,9 @@ final class ResponderPaste {
       if CFEqual(node, window) {
         guard eligible, role == kAXWindowRole, subrole == kAXStandardWindowSubrole || subrole.isEmpty,
               NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return .unavailable }
+        if muse, let stamp=museComposer(focus,role:focusRole) {
+          return .ready(Anchor(window:window,focus:focus,caret:nil,privateSurface:true,composerStamp:stamp))
+        }
         return bind(focus, role: focusRole, window: window, privateComposer: opaque)
       }
       guard role != kAXWindowRole, CFGetTypeID(v[7]) == AXUIElementGetTypeID() else { return .unavailable }
@@ -190,11 +196,31 @@ final class ResponderPaste {
     }
     return .unavailable
   }
-  static func capture(pid: pid_t, privateComposer: Bool) -> Binding {
+  // Muse surfaces its focused chat composer as an AXButton with no selection API.
+  // Limit ordinary Paste to that specific focused control and the same Muse document.
+  private static func museComposer(_ focus:AXUIElement, role:String) -> Data? {
+    guard role == kAXButtonRole, let label=attribute(focus,kAXTitleAttribute) as? String,
+          label.hasPrefix("Message in ") else {return nil}
+    var node=focus
+    for _ in 0..<12 {
+      if attribute(node,kAXRoleAttribute) as? String == "AXWebArea" {
+        guard let raw=attribute(node,kAXURLAttribute),
+              let url=(raw as? URL) ?? (raw as? String).flatMap(URL.init(string:)),
+              url.host?.lowercased() == "muse.ai" else {return nil}
+        // The label includes transient button text. The focused element and document
+        // identify the composer independently of its empty/nonempty presentation.
+        return Data(SHA256.hash(data:Data(url.absoluteString.utf8)))
+      }
+      guard let parent=element(node,kAXParentAttribute) else {return nil}
+      node=parent
+    }
+    return nil
+  }
+  static func capture(pid: pid_t, privateComposer: Bool, muse:Bool=false) -> Binding {
     guard pid > 0, Access.insertText.granted else { return .unavailable }
     let app = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(app, 0.18)
-    switch snapshot(app, pid, privateComposer: privateComposer) {
-    case .ready(let anchor): return .ready(ResponderPaste(pid, app, anchor, privateComposer:privateComposer))
+    switch snapshot(app, pid, privateComposer: privateComposer,muse:muse) {
+    case .ready(let anchor): return .ready(ResponderPaste(pid, app, anchor, privateComposer:privateComposer,muse:muse))
     case let .opening(window,focus): return .opening(window:window,focus:focus)
     case .protected: return .protected
     case .unavailable: return .unavailable
@@ -208,7 +234,7 @@ final class ResponderPaste {
       let selfRef = Unmanaged<ResponderPaste>.fromOpaque(context).takeUnretainedValue()
       // Focus notifications also accompany an accessory panel taking/releasing keyboard
       // focus. Recheck the binding instead of treating the notification as a new chat.
-      switch ResponderPaste.snapshot(selfRef.app,selfRef.owner,privateComposer:selfRef.privateComposer) {
+      switch ResponderPaste.snapshot(selfRef.app,selfRef.owner,privateComposer:selfRef.privateComposer,muse:selfRef.muse) {
       case .ready(let now): if !selfRef.initial.matches(now,follow:true) {selfRef.moved=true}
       case let .opening(w,_): if !CFEqual(w,selfRef.initial.window) {selfRef.moved=true}
       case .unavailable:
@@ -231,7 +257,7 @@ final class ResponderPaste {
   func whenReady(while intact:@escaping()->Bool, _ ready:@escaping()->Void) {
     func settle(_ left:Int) {
       if left>0, !used, !moved, intact(), NSWorkspace.shared.frontmostApplication?.processIdentifier==owner {
-        switch Self.snapshot(app,owner,privateComposer:privateComposer) {
+        switch Self.snapshot(app,owner,privateComposer:privateComposer,muse:muse) {
         case .opening,.unavailable: DispatchQueue.main.asyncAfter(deadline:.now()+0.06){settle(left-1)};return
         default: break
         }
@@ -242,14 +268,14 @@ final class ResponderPaste {
     guard !used, !text.isEmpty else {return .unavailable};used=true
     guard !moved,intact() else {return .moved}
     let pin:Anchor
-    switch Self.snapshot(app,owner,privateComposer:privateComposer) {
+    switch Self.snapshot(app,owner,privateComposer:privateComposer,muse:muse) {
     case .protected:return .secure
     case .ready(let now) where initial.matches(now,follow:true):pin=now
     default:return .moved
     }
     return PasteShortcut.send(text,to:owner) {
       guard intact(),!self.moved else {return .moved}
-      switch Self.snapshot(self.app,self.owner,privateComposer:self.privateComposer) {
+      switch Self.snapshot(self.app,self.owner,privateComposer:self.privateComposer,muse:self.muse) {
       case .protected:return .secure
       case .ready(let now) where pin.matches(now):return nil
       default:return .moved

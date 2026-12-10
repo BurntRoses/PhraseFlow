@@ -426,7 +426,7 @@ private struct PanelEditActions: View {
   var body:some View {
     HStack(spacing:6) {
       CapsuleAction("取消",action:d.cancelEdit)
-      CapsuleAction(d.canSendReviewed ? "确认并输入" : "保存",primary:true,action:d.confirmReview).help(d.reviewKeyHint).disabled(d.draft.trimmed.isEmpty || d.confirming)
+      CapsuleAction(d.canReplaceDelivered ? "确认替换" : d.canSendReviewed ? "确认并输入" : "保存",primary:true,action:d.confirmReview).help(d.reviewKeyHint).disabled(d.draft.trimmed.isEmpty || d.confirming)
     }.fixedSize()
   }
 }
@@ -443,7 +443,7 @@ private struct CapsuleSuggestions:View {
         if !d.awaitingReview { CapsuleAction("完成"){d.dismiss()}.disabled(d.confirming).help("保留当前文字并收起浮窗") }
       }.frame(height:CapsuleMetrics.header)
     case .choices:
-      ReadingPicker(text:d.reviewText,choices:d.readingChoices,choose:d.chooseReading,undo:d.canUndoReading ? d.undoReading:nil,
+      ReadingPicker(text:d.reviewText,choices:d.readingChoices,choose:d.choosePanelReading,undo:d.canUndoReading ? d.undoReading:nil,
         compact:true,maxRows:2,heading:d.onlyRevisesDraft ? "可选写法 · 仅改定稿" : "可选写法",waiting:d.waitingChoices,remove:d.removeReadingChoice)
     case nil: EmptyView()
     }
